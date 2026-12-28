@@ -1,0 +1,263 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import type { SessionState, Settings, SettingsView } from '../../shared/types'
+import { Dude, moodOf } from './Dude'
+import { SettingsPage } from './SettingsPage'
+import { warn, silence } from './playback'
+import { explainCamera, Watcher, type Look } from './vision'
+import { WarningsPage } from './WarningsPage'
+import './styles.css'
+
+const api = window.focusdude
+
+const ATTENTION = {
+  unknown: 'Camera is getting its bearings',
+  screen: 'Eyes on the screen',
+  down: 'Looking down',
+  away: 'Looking away',
+  phone: 'Phone spotted',
+  absent: "Can't see you"
+}
+const VERDICT = { on_task: 'On task', neutral: 'Fine by me', off_task: 'Off task', checking: 'Checking' }
+
+function duration(ms: number): string {
+  const min = Math.floor(ms / 60_000)
+  if (min < 1) return `${Math.floor(ms / 1000)} sec`
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`
+}
+
+function App() {
+  const [settings, setSettings] = useState<SettingsView | null>(null)
+  const [page, setPage] = useState<'home' | 'warnings' | 'settings'>('home')
+  const [state, setState] = useState<SessionState | null>(null)
+  const [summary, setSummary] = useState<SessionState | null>(null)
+  const [look, setLook] = useState<Look | null>(null)
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState('')
+  const video = useRef<HTMLVideoElement>(null)
+  const watcher = useRef<Watcher | null>(null)
+  const latest = useRef<SettingsView | null>(null)
+  latest.current = settings
+
+  useEffect(() => {
+    void api.getSettings().then(setSettings)
+    const offs = [
+      api.onState(setState),
+      api.onWarn((level) => latest.current && warn(level, latest.current)),
+      api.onWantPhoto(() => watcher.current && api.sendPhoto(watcher.current.snapshot()))
+    ]
+    return () => offs.forEach((off) => off())
+  }, [])
+
+  const save = useCallback(async (patch: Partial<Settings>) => setSettings(await api.saveSettings(patch)), [])
+
+  if (!settings) return null
+
+  const startCamera = async (): Promise<void> => {
+    watcher.current = await Watcher.start(video.current!, settings.strictness, (l) => {
+      setLook(l)
+      api.reportAttention({ attention: l.attention, bookVisible: l.bookVisible })
+    })
+  }
+
+  const stopCamera = (): void => {
+    watcher.current?.stop()
+    watcher.current = null
+    setLook(null)
+  }
+
+  const start = async (goals: string): Promise<void> => {
+    setError('')
+    setSummary(null)
+    setStarting(true)
+    try {
+      await startCamera()
+      await api.start(goals)
+      setSettings(await api.getSettings())
+    } catch (e) {
+      stopCamera()
+      setError(explainCamera(e))
+    } finally {
+      setStarting(false)
+    }
+  }
+
+  const end = async (): Promise<void> => {
+    setSummary(state)
+    silence()
+    stopCamera()
+    await api.stop()
+  }
+
+  // Pausing turns the camera off for real, not just the warnings.
+  const togglePause = async (): Promise<void> => {
+    if (!state?.paused) {
+      silence()
+      stopCamera()
+      await api.setPaused(true)
+      return
+    }
+    setError('')
+    try {
+      await startCamera()
+      await api.setPaused(false)
+    } catch (e) {
+      setError(explainCamera(e))
+    }
+  }
+
+  const running = state?.running ?? false
+  const alerting = running && state!.phase !== 'focused' && !state!.paused
+  const tone = !running || state!.paused ? 'idle' : state!.phase
+  // The video is mirrored, so the dude looks the same way you do.
+  const pupils = look?.gaze && {
+    x: Math.max(-1, Math.min(1, look.gaze.yaw / 35)),
+    y: Math.max(-1, Math.min(1, -look.gaze.pitch / 25))
+  }
+
+  return (
+    <main className={tone}>
+      <video ref={video} muted playsInline hidden={!running || state!.paused || page !== 'home'} aria-label="Your camera" />
+      {page === 'warnings' && <WarningsPage settings={settings} save={save} back={() => setPage('home')} />}
+      {page === 'settings' && (
+        <SettingsPage settings={settings} save={save} setSettings={setSettings} running={running} back={() => setPage('home')} />
+      )}
+      {page === 'home' && (
+        <>
+          <Dude
+            mood={state ? moodOf(state) : 'idle'}
+            timerMs={alerting ? state!.distractedMs : undefined}
+            look={pupils ?? undefined}
+          />
+          {running ? (
+            <Live
+              state={state!}
+              look={look}
+              error={error}
+              recalibrate={() => watcher.current?.recalibrate()}
+              togglePause={togglePause}
+              end={end}
+            />
+          ) : (
+            <Setup settings={settings} save={save} summary={summary} starting={starting} error={error} start={start} />
+          )}
+          <nav>
+            <button className="quiet" onClick={() => setPage('warnings')}>Warnings</button>
+            <button className="quiet" onClick={() => setPage('settings')}>Settings</button>
+          </nav>
+        </>
+      )}
+    </main>
+  )
+}
+
+function Setup(props: {
+  settings: SettingsView
+  save: (p: Partial<Settings>) => Promise<void>
+  summary: SessionState | null
+  starting: boolean
+  error: string
+  start: (goals: string) => void
+}) {
+  const { settings, summary } = props
+  const [goals, setGoals] = useState(settings.lastGoals)
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (goals.trim()) props.start(goals.trim())
+      }}
+    >
+      {summary && (
+        <p className="card">
+          You focused for <strong>{duration(summary.focusedMs)}</strong>
+          {summary.alerts === 0
+            ? ' and never got caught.'
+            : ` and got caught ${summary.alerts === 1 ? 'once' : `${summary.alerts} times`}, losing ${duration(summary.totalDistractedMs)}.`}
+        </p>
+      )}
+      <label htmlFor="goals"><h1>What are you working on?</h1></label>
+      <textarea
+        id="goals"
+        rows={3}
+        autoFocus
+        value={goals}
+        placeholder="Write my essay on the Roman Empire, with citations"
+        onChange={(e) => setGoals(e.target.value)}
+      />
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={settings.paperNotes}
+          onChange={(e) => void props.save({ paperNotes: e.target.checked })}
+        />
+        I'm taking notes on paper, so looking down is fine
+      </label>
+      {props.error && <p className="card" role="alert">{props.error}</p>}
+      <button className="primary" disabled={!goals.trim() || props.starting}>
+        {props.starting ? 'Waking up' : 'Watch me work'}
+      </button>
+      <p className="fine">
+        {settings.photoCheck
+          ? 'Window titles and occasional webcam photos go to Claude to judge.'
+          : 'Your webcam video stays on this computer. Window titles go to Claude to judge.'}
+      </p>
+    </form>
+  )
+}
+
+function Live(props: {
+  state: SessionState
+  look: Look | null
+  error: string
+  recalibrate: () => void
+  togglePause: () => void
+  end: () => void
+}) {
+  const { state, look } = props
+  const headline = state.paused
+    ? 'On a break. The camera is off.'
+    : look?.calibrating
+      ? 'Look at your screen for a moment'
+      : state.phase === 'recovering'
+        ? 'Good. Carry on.'
+        : state.phase !== 'focused'
+          ? state.reason?.label
+          : `Focused for ${duration(state.focusedMs)}`
+  return (
+    <section>
+      <h1 aria-live="polite">{headline}</h1>
+      {!state.paused && (
+        <dl className="card">
+          <div>
+            <dt>You</dt>
+            <dd>{ATTENTION[look?.attention ?? 'unknown']}</dd>
+          </div>
+          {state.window && (
+            <div>
+              <dt>{VERDICT[state.window.verdict]}</dt>
+              <dd title={state.window.title}>{state.window.title || state.window.app}</dd>
+            </div>
+          )}
+          {state.plan && (
+            <div>
+              <dt>Goal</dt>
+              <dd title={`Counts as work: ${state.plan.countsAsWork.join(', ')}`}>{state.plan.summary}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+      {state.notice && <p className="card">{state.notice}</p>}
+      {props.error && <p className="card" role="alert">{props.error}</p>}
+      <div className="row">
+        <button className="primary" onClick={props.togglePause}>{state.paused ? 'Back to work' : 'Take a break'}</button>
+        <button onClick={props.end}>End session</button>
+      </div>
+      {!state.paused && (
+        <button className="quiet" onClick={props.recalibrate}>I moved, so learn where my screen is again</button>
+      )}
+    </section>
+  )
+}
+
+createRoot(document.getElementById('root')!).render(<App />)

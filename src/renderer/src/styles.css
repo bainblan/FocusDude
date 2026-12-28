@@ -1,0 +1,123 @@
+@import '@fontsource-variable/gabarito';
+
+:root {
+  --ink: #1b1f3b;
+  --idle: #c9d3f5;
+  --green: #4cc27a;
+  --yellow: #ffc933;
+  --red: #ff5c4d;
+  --paper: #ffffff;
+  font: 400 16px/1.45 'Gabarito Variable', system-ui, sans-serif;
+  color: var(--ink);
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body.index { background: var(--idle); }
+
+/* The whole window takes the colour of your current standing. */
+main {
+  min-height: 100vh;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  background: var(--idle);
+  transition: background-color 0.4s;
+}
+main.focused, main.recovering { background: var(--green); }
+main.yellow { background: var(--yellow); }
+main.red { background: var(--red); }
+
+main > form, section { width: 100%; max-width: 460px; display: grid; gap: 14px; }
+h1 { font-size: 27px; line-height: 1.15; font-weight: 700; text-wrap: balance; }
+h2 { font-size: 18px; font-weight: 600; }
+p { max-width: 60ch; }
+a { color: inherit; }
+.fine { font-size: 14px; }
+
+video {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 92px;
+  border-radius: 10px;
+  transform: scaleX(-1);
+}
+
+/* Dude */
+.dude { width: 200px; flex: none; }
+.dude .face { fill: var(--paper); stroke: var(--ink); stroke-width: 7; }
+.dude .sweep { fill: none; stroke: var(--paper); stroke-width: 3; }
+.dude .eye { fill: var(--paper); stroke: var(--ink); stroke-width: 5; }
+.dude .pupil { fill: var(--ink); transition: cx 0.2s, cy 0.2s; }
+.dude .line { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
+.dude .brow { transition: d 0.25s; }
+.dude .time { font-size: 46px; font-weight: 800; fill: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* Controls */
+button, .button, input, textarea, select {
+  font: inherit;
+  color: inherit;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 9px 14px;
+}
+input:not([type='checkbox'], [type='range'], [type='file']), textarea, select { width: 100%; }
+textarea { resize: vertical; font-size: 18px; }
+::placeholder { color: #61657f; opacity: 1; }
+input[type='range'] { width: 100%; padding: 0; border: 0; accent-color: var(--ink); }
+input[type='checkbox'] { width: 18px; height: 18px; flex: none; margin-top: 2px; accent-color: var(--ink); }
+button, .button { cursor: pointer; font-weight: 600; white-space: nowrap; }
+button:hover:not(:disabled), .button:hover { background: #e9ecfa; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--ink); color: var(--paper); }
+button.primary:hover:not(:disabled) { background: #32375e; }
+button.quiet { border-color: transparent; background: none; text-decoration: underline; text-underline-offset: 3px; font-weight: 500; padding: 6px 8px; white-space: normal; }
+button.quiet:hover:not(:disabled) { background: none; text-decoration-thickness: 2px; }
+:focus-visible, .button:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
+.button input { position: absolute; opacity: 0; width: 1px; height: 1px; padding: 0; }
+
+.check { display: flex; gap: 10px; align-items: flex-start; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row > input { flex: 1; width: auto; min-width: 0; }
+.card { background: var(--paper); border-radius: 14px; padding: 14px 16px; }
+div.card, form.card { display: grid; gap: 10px; }
+nav { margin-top: auto; display: flex; gap: 12px; }
+
+dl.card { display: grid; gap: 8px; }
+dl > div { display: grid; grid-template-columns: 84px 1fr; gap: 10px; }
+dt { font-weight: 600; }
+dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Sub-pages */
+.page header { display: grid; gap: 4px; justify-items: start; }
+.page header button { margin-left: -8px; }
+.level { border: 0; border-radius: 14px; padding: 16px; display: grid; gap: 12px; min-width: 0; }
+.level legend { float: left; font-size: 21px; font-weight: 700; padding: 0; }
+.level-1 { background: var(--green); }
+.level-2 { background: var(--yellow); }
+.level-3 { background: var(--red); }
+.level ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+.level li { display: flex; gap: 6px; align-items: center; background: var(--paper); border-radius: 10px; padding: 8px 8px 8px 12px; }
+.level li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.level li button { border: 0; padding: 6px 8px; font-size: 14px; }
+.level form { display: flex; gap: 8px; }
+
+/* The pop-up timer in the corner of the screen */
+body.overlay { background: transparent; overflow: hidden; }
+.popup { height: 100vh; padding: 0 0 14px 14px; display: flex; align-items: flex-end; gap: 6px; animation: pop 0.25s ease-out; }
+.popup .dude { width: 128px; }
+.popup.yellow .face { fill: var(--yellow); }
+.popup.red .face { fill: var(--red); }
+.popup.recovering .face { fill: var(--green); }
+.popup.red .dude { animation: shake 0.5s 2; }
+.popup-side { display: grid; gap: 6px; justify-items: start; padding-bottom: 34px; min-width: 0; }
+.bubble { background: var(--paper); border: 2px solid var(--ink); border-radius: 12px 12px 12px 2px; padding: 5px 10px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.popup button { font-size: 13px; padding: 4px 9px; }
+
+@keyframes pop { from { transform: translateY(30px); opacity: 0; } }
+@keyframes shake { 25% { transform: translateX(-5px) rotate(-4deg); } 75% { transform: translateX(5px) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

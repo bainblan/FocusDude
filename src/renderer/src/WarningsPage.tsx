@@ -1,0 +1,132 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Level, Settings, SettingsView, Warning } from '../../shared/types'
+import { play, silence } from './playback'
+
+const LEVELS: { level: Level; name: string; when: string }[] = [
+  { level: 1, name: 'Nudge', when: 'As soon as you drift' },
+  { level: 2, name: 'Annoyed', when: 'After 12 more seconds' },
+  { level: 3, name: 'Furious', when: 'After 26 seconds, then every 15' }
+]
+
+export function WarningsPage({ settings, save, back }: {
+  settings: SettingsView
+  save: (p: Partial<Settings>) => Promise<void>
+  back: () => void
+}) {
+  const [recording, setRecording] = useState<Level | null>(null)
+  const [error, setError] = useState('')
+  const recorder = useRef<MediaRecorder | null>(null)
+  const latest = useRef(settings)
+  latest.current = settings
+
+  useEffect(() => () => {
+    silence()
+    recorder.current?.stop()
+  }, [])
+
+  const update = (level: Level, change: (list: Warning[]) => Warning[]): Promise<void> => {
+    const warnings = latest.current.warnings
+    return save({ warnings: { ...warnings, [level]: change(warnings[level]) } })
+  }
+
+  const addClip = async (level: Level, name: string, blob: Blob): Promise<void> => {
+    try {
+      const clip = await window.focusdude.saveClip(name, blob.type, new Uint8Array(await blob.arrayBuffer()))
+      await update(level, (list) => [...list, clip])
+    } catch {
+      setError("That sound couldn't be saved. Check that your disk has space.")
+    }
+  }
+
+  const toggleRecording = async (level: Level): Promise<void> => {
+    setError('')
+    if (recorder.current) {
+      recorder.current.stop()
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const rec = new MediaRecorder(stream)
+      const chunks: Blob[] = []
+      rec.ondataavailable = (e) => chunks.push(e.data)
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop())
+        recorder.current = null
+        setRecording(null)
+        const count = latest.current.warnings[level].filter((w) => w.kind === 'clip').length
+        void addClip(level, `Recording ${count + 1}`, new Blob(chunks, { type: rec.mimeType }))
+      }
+      recorder.current = rec
+      rec.start()
+      setRecording(level)
+    } catch {
+      setError("The microphone didn't start. Check that one is connected and allowed.")
+    }
+  }
+
+  return (
+    <section className="page">
+      <header>
+        <button className="quiet" onClick={back}>Back</button>
+        <h1>Warnings</h1>
+        <p>Hand the mic to a friend. One is picked at random each time.</p>
+      </header>
+      {error && <p className="card" role="alert">{error}</p>}
+      {LEVELS.map(({ level, name, when }) => (
+        <fieldset key={level} className={`level level-${level}`}>
+          <legend>{name}</legend>
+          <p>{when}</p>
+          <ul>
+            {settings.warnings[level].map((w) => {
+              const text = w.kind === 'speech' ? w.text : w.name
+              return (
+                <li key={w.id}>
+                  <span>{text}</span>
+                  <button
+                    aria-label={`Play ${text}`}
+                    onClick={() => void play(w, level, settings.volume).catch(() => setError("That sound couldn't be played."))}
+                  >
+                    Play
+                  </button>
+                  <button aria-label={`Remove ${text}`} onClick={() => void update(level, (l) => l.filter((x) => x.id !== w.id))}>
+                    Remove
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              const form = e.currentTarget
+              const text = String(new FormData(form).get('text')).trim()
+              if (!text) return
+              form.reset()
+              void update(level, (l) => [...l, { id: crypto.randomUUID(), kind: 'speech', text }])
+            }}
+          >
+            <input name="text" placeholder="Something to say out loud" aria-label={`New ${name} message`} />
+            <button>Add</button>
+          </form>
+          <div className="row">
+            <button disabled={recording !== null && recording !== level} onClick={() => void toggleRecording(level)}>
+              {recording === level ? 'Stop recording' : 'Record a voice'}
+            </button>
+            <label className="button">
+              Add a sound file
+              <input
+                type="file"
+                accept="audio/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) void addClip(level, file.name, file)
+                }}
+              />
+            </label>
+          </div>
+        </fieldset>
+      ))}
+    </section>
+  )
+}
