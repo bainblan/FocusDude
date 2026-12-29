@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#c9d3f5" />
+    <meta name="robots" content="noindex" />
+    <title>Yell at a friend | FocusDude</title>
+    <meta name="description" content="Your friend wants to hear your voice when they stop working." />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/record.css" />
+    <script type="module" src="/record.js"></script>
+  </head>
+  <body>
+    <main id="message" aria-live="polite">
+      <svg class="face" viewBox="0 0 200 200" aria-hidden="true"></svg>
+      <h1>Opening your invite</h1>
+      <p></p>
+      <button hidden>Try again</button>
+    </main>
+
+    <main id="recorder" hidden>
+      <header>
+        <h1></h1>
+        <p>
+          FocusDude watches them work and plays your voice when they get distracted. Record a line for at least one mood.
+          They won’t know what you said until it goes off.
+        </p>
+      </header>
+
+      <form>
+        <div id="levels"></div>
+        <label for="name">Your name, so they know who to blame</label>
+        <input id="name" name="name" maxlength="40" autocomplete="given-name" required />
+        <p id="error" role="alert"></p>
+        <button class="primary" id="send"></button>
+        <p class="fine">
+          Once sent, lines can’t be changed. Only your friend’s app can download them. They’re deleted from our server
+          when it does, or after 30 days.
+        </p>
+      </form>
+    </main>
+
+    <template id="level">
+      <section class="level">
+        <svg class="face" viewBox="0 0 200 200" aria-hidden="true"></svg>
+        <div>
+          <h2></h2>
+          <p class="when"></p>
+        </div>
+        <p class="idea"></p>
+        <ul></ul>
+        <button type="button" class="record"></button>
+      </section>
+    </template>
+  </body>
+</html>

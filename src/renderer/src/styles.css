@@ -104,6 +104,10 @@ dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .level li { display: flex; gap: 6px; align-items: center; background: var(--paper); border-radius: 10px; padding: 8px 8px 8px 12px; }
 .level li span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .level li button { border: 0; padding: 6px 8px; font-size: 14px; }
+.level li .secret { flex: none; padding: 6px 8px; }
+.invites ul { list-style: none; padding: 0; display: grid; gap: 10px; }
+.invites li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.invites li span { flex: 1; min-width: 130px; }
 .level form { display: flex; gap: 8px; }
 
 /* The pop-up timer in the corner of the screen */

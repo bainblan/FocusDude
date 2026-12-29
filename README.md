@@ -31,6 +31,14 @@ one, webcam tracking still works, but only well-known distractions such as TikTo
 Warnings come at three levels: Nudge, Annoyed and Furious. Each can hold lines to read aloud, recordings from your
 microphone, and sound files.
 
+## Get yelled at by a friend
+
+On the Warnings page, make a link and send it to a friend. They record lines in their browser, with no app or account,
+and can listen back before sending. FocusDude collects the lines when it opens, when a session starts, or when you come
+back to its window. You only find out what they said when you slack off.
+
+A link lasts 7 days and works for up to 10 people at a time.
+
 If it flags a window you do need, click **This is for work** beside the timer.
 
 ## Privacy
@@ -39,6 +47,8 @@ If it flags a window you do need, click **This is for work** beside the timer.
 - The app name and title of the window you're using, plus your goals, go to Claude to be judged. That can include
   things like document names and email subjects.
 - **Photo checks** are off by default. If you turn them on, webcam stills also go to Claude, about one a minute.
+- Lines from friends wait on FocusDude's server until your app collects them, or for 30 days at most. Your friend sees
+  the name you enter when you make the link. Nothing else about you is sent there.
 - Your API key is encrypted with your operating system's secure storage.
 
 ## How it fits together
@@ -50,5 +60,8 @@ If it flags a window you do need, click **This is for work** beside the timer.
 | `src/renderer/src/vision.ts` | Runs the webcam models |
 | `src/main/session.ts` | Watches the active window and runs a session |
 | `src/main/claude.ts` | Prompts and calls to Claude |
+| `src/main/friends.ts` | Makes invite links and collects friends' lines |
+| `server/` | The recording page and its server, on Cloudflare ([details](server/README.md)) |
 
-`npm test` runs the unit tests and `npm run build` makes a production build.
+`npm test` runs the unit tests and `npm run build` makes a production build. To use a local copy of the
+server, set `FOCUSDUDE_SERVER=http://localhost:8787`.

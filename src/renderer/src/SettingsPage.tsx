@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Settings, SettingsView, Strictness } from '../../shared/types'
+import type { Preferences, SettingsView, Strictness } from '../../shared/types'
 
 const STRICTNESS: { value: Strictness; label: string }[] = [
   { value: 'chill', label: 'Chill: longer glances, wide or multiple screens' },
@@ -9,7 +9,7 @@ const STRICTNESS: { value: Strictness; label: string }[] = [
 
 export function SettingsPage({ settings, save, setSettings, running, back }: {
   settings: SettingsView
-  save: (p: Partial<Settings>) => Promise<void>
+  save: (p: Partial<Preferences>) => Promise<void>
   setSettings: (s: SettingsView) => void
   running: boolean
   back: () => void

@@ -30,13 +30,17 @@ export async function play(warning: Warning, level: Level, volume: number): Prom
   await audio.play()
 }
 
-export function warn(level: Level, settings: SettingsView): void {
+/** Returns what it picked. */
+export function warn(level: Level, settings: SettingsView): Warning | undefined {
   // An emptied level borrows from the nearest milder one, then from any other.
   const order = [level, level - 1, level - 2, level + 1, level + 2] as Level[]
   const pool = order.map((l) => settings.warnings[l] ?? []).find((w) => w.length > 0)
   if (!pool) return
-  const fresh = pool.length > 1 ? pool.filter((w) => w.id !== lastId) : pool
+  // A friend's new line goes first, so the surprise comes the next time you drift.
+  const surprises = pool.filter((w) => w.kind === 'clip' && w.unheard)
+  const fresh = surprises.length ? surprises : pool.length > 1 ? pool.filter((w) => w.id !== lastId) : pool
   const pick = fresh[Math.floor(Math.random() * fresh.length)]
   lastId = pick.id
   play(pick, level, settings.volume).catch((e) => console.error('Could not play warning', e))
+  return pick
 }

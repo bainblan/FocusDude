@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Level, Settings, SettingsView, Warning } from '../../shared/types'
+import type { Level, SettingsView } from '../../shared/types'
+import { Invites } from './Invites'
 import { play, silence } from './playback'
 
 const LEVELS: { level: Level; name: string; when: string }[] = [
@@ -8,9 +9,9 @@ const LEVELS: { level: Level; name: string; when: string }[] = [
   { level: 3, name: 'Furious', when: 'After 26 seconds, then every 15' }
 ]
 
-export function WarningsPage({ settings, save, back }: {
+export function WarningsPage({ settings, setSettings, back }: {
   settings: SettingsView
-  save: (p: Partial<Settings>) => Promise<void>
+  setSettings: (s: SettingsView) => void
   back: () => void
 }) {
   const [recording, setRecording] = useState<Level | null>(null)
@@ -24,15 +25,9 @@ export function WarningsPage({ settings, save, back }: {
     recorder.current?.stop()
   }, [])
 
-  const update = (level: Level, change: (list: Warning[]) => Warning[]): Promise<void> => {
-    const warnings = latest.current.warnings
-    return save({ warnings: { ...warnings, [level]: change(warnings[level]) } })
-  }
-
   const addClip = async (level: Level, name: string, blob: Blob): Promise<void> => {
     try {
-      const clip = await window.focusdude.saveClip(name, blob.type, new Uint8Array(await blob.arrayBuffer()))
-      await update(level, (list) => [...list, clip])
+      setSettings(await window.focusdude.addClip(level, name, blob.type, new Uint8Array(await blob.arrayBuffer())))
     } catch {
       setError("That sound couldn't be saved. Check that your disk has space.")
     }
@@ -53,7 +48,7 @@ export function WarningsPage({ settings, save, back }: {
         stream.getTracks().forEach((t) => t.stop())
         recorder.current = null
         setRecording(null)
-        const count = latest.current.warnings[level].filter((w) => w.kind === 'clip').length
+        const count = latest.current.warnings[level].filter((w) => w.kind === 'clip' && !w.from).length
         void addClip(level, `Recording ${count + 1}`, new Blob(chunks, { type: rec.mimeType }))
       }
       recorder.current = rec
@@ -69,9 +64,10 @@ export function WarningsPage({ settings, save, back }: {
       <header>
         <button className="quiet" onClick={back}>Back</button>
         <h1>Warnings</h1>
-        <p>Hand the mic to a friend. One is picked at random each time.</p>
+        <p>One is picked at random each time. New lines from friends go first.</p>
       </header>
       {error && <p className="card" role="alert">{error}</p>}
+      <Invites settings={settings} setSettings={setSettings} />
       {LEVELS.map(({ level, name, when }) => (
         <fieldset key={level} className={`level level-${level}`}>
           <legend>{name}</legend>
@@ -79,16 +75,21 @@ export function WarningsPage({ settings, save, back }: {
           <ul>
             {settings.warnings[level].map((w) => {
               const text = w.kind === 'speech' ? w.text : w.name
+              const secret = w.kind === 'clip' && w.unheard
               return (
                 <li key={w.id}>
                   <span>{text}</span>
-                  <button
-                    aria-label={`Play ${text}`}
-                    onClick={() => void play(w, level, settings.volume).catch(() => setError("That sound couldn't be played."))}
-                  >
-                    Play
-                  </button>
-                  <button aria-label={`Remove ${text}`} onClick={() => void update(level, (l) => l.filter((x) => x.id !== w.id))}>
+                  {secret ? (
+                    <span className="fine secret">Not heard yet</span>
+                  ) : (
+                    <button
+                      aria-label={`Play ${text}`}
+                      onClick={() => void play(w, level, settings.volume).catch(() => setError("That sound couldn't be played."))}
+                    >
+                      Play
+                    </button>
+                  )}
+                  <button aria-label={`Remove ${text}`} onClick={() => void window.focusdude.removeWarning(w.id).then(setSettings)}>
                     Remove
                   </button>
                 </li>
@@ -102,7 +103,7 @@ export function WarningsPage({ settings, save, back }: {
               const text = String(new FormData(form).get('text')).trim()
               if (!text) return
               form.reset()
-              void update(level, (l) => [...l, { id: crypto.randomUUID(), kind: 'speech', text }])
+              void window.focusdude.addSpeech(level, text).then(setSettings)
             }}
           >
             <input name="text" placeholder="Something to say out loud" aria-label={`New ${name} message`} />

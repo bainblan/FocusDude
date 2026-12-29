@@ -1,8 +1,9 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, ipcMain, net, protocol, screen, session as electronSession, shell, systemPreferences } from 'electron'
-import type { AttentionReport, SessionState, Settings } from '../shared/types'
+import { app, BrowserWindow, clipboard, ipcMain, net, protocol, screen, session as electronSession, shell, systemPreferences } from 'electron'
+import type { AttentionReport, Level, Preferences, SessionState, SettingsView } from '../shared/types'
 import { Claude } from './claude'
+import { Friends } from './friends'
 import { IDLE, Session } from './session'
 import { Store } from './store'
 
@@ -21,6 +22,8 @@ protocol.registerSchemesAsPrivileged([
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 
 let store: Store
+let friends: Friends
+let collectedAt = 0
 let main: BrowserWindow | null = null
 let overlay: BrowserWindow | null = null
 let session: Session | null = null
@@ -63,6 +66,7 @@ function createWindows(): void {
     title: 'FocusDude', backgroundColor: '#c9d3f5', autoHideMenuBar: true, webPreferences
   })
   main.on('closed', () => app.quit())
+  main.on('focus', collectLines)
   load(main, 'index.html')
 
   overlay = new BrowserWindow({
@@ -98,6 +102,13 @@ function publish(state: SessionState): void {
   }
 }
 
+/** Friends' lines are picked up at launch, when a session starts, and when you come back to the window. */
+function collectLines(): void {
+  if (Date.now() - collectedAt < 20_000) return
+  collectedAt = Date.now()
+  void friends.collect()
+}
+
 function stopSession(): void {
   session?.stop()
   session = null
@@ -105,21 +116,37 @@ function stopSession(): void {
 }
 
 function registerIpc(): void {
+  /** For changes to what's saved. The page gets the new settings back. */
+  const handleChange = <T extends unknown[]>(channel: string, change: (...args: T) => void | Promise<void>): void =>
+    ipcMain.handle(channel, async (_e, ...args): Promise<SettingsView> => {
+      await change(...(args as T))
+      return store.view()
+    })
+
   ipcMain.handle('settings:get', () => store.view())
-  ipcMain.handle('settings:save', async (_e, patch: Partial<Settings>) => {
-    await store.save(patch)
-    return store.view()
+  handleChange('settings:save', (patch: Partial<Preferences>) => store.save(patch))
+  handleChange('settings:key', (key: string) => store.setApiKey(key))
+  handleChange('warning:speech', (level: Level, text: string) => store.addSpeech(level, text))
+  handleChange('warning:clip', (level: Level, name: string, mime: string, bytes: Uint8Array) =>
+    store.addClip(level, name, mime, bytes)
+  )
+  handleChange('warning:remove', (id: string) => store.removeWarning(id))
+  handleChange('warning:heard', (id: string) => store.markHeard(id))
+  handleChange('invite:create', async (myName: string) => {
+    store.save({ myName })
+    await friends.invite(myName)
   })
-  ipcMain.handle('settings:key', (_e, key: string) => {
-    store.setApiKey(key)
-    return store.view()
+  handleChange('invite:cancel', (id: string) => friends.cancel(id))
+  ipcMain.handle('invite:copy', (_e, id: string) => {
+    const invite = store.invites.find((i) => i.id === id)
+    if (invite) clipboard.writeText(invite.url)
   })
-  ipcMain.handle('clip:save', (_e, name: string, mime: string, bytes: Uint8Array) => store.saveClip(name, mime, bytes))
   ipcMain.handle('clip:read', (_e, file: string) => store.readClip(file))
 
-  ipcMain.handle('session:start', async (_e, goals: string) => {
+  ipcMain.handle('session:start', (_e, goals: string) => {
     session?.stop()
-    await store.save({ lastGoals: goals })
+    store.save({ lastGoals: goals })
+    collectLines()
     session = new Session(goals, store.settings, new Claude(store.apiKey()), {
       onState: publish,
       onWarn: (level) => main?.webContents.send('warn', level),
@@ -144,6 +171,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit())
   void app.whenReady().then(async () => {
     store = new Store()
+    friends = new Friends(store, () => main?.webContents.send('settings', store.view()))
     serveRenderer()
     blockOutsideRequests()
     registerIpc()
@@ -152,5 +180,6 @@ if (!app.requestSingleInstanceLock()) {
       await systemPreferences.askForMediaAccess('camera')
     }
     createWindows()
+    collectLines()
   })
 }

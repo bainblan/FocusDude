@@ -7,7 +7,17 @@ export type Strictness = 'chill' | 'normal' | 'strict'
 
 export type Warning =
   | { id: string; kind: 'speech'; text: string }
-  | { id: string; kind: 'clip'; name: string; file: string; mime: string }
+  | {
+      id: string
+      kind: 'clip'
+      name: string
+      file: string
+      mime: string
+      /** Set on lines a friend sent. */
+      from?: string
+      /** A friend's line stays a surprise until it has gone off once. */
+      unheard?: boolean
+    }
 
 export interface Settings {
   warnings: Record<Level, Warning[]>
@@ -17,10 +27,22 @@ export interface Settings {
   paperNotes: boolean
   volume: number
   lastGoals: string
+  /** Shown to friends on the recording page. */
+  myName: string
+}
+
+/** Warnings are left out because friends' lines can arrive at any time. They change one at a time instead. */
+export type Preferences = Omit<Settings, 'warnings'>
+
+export interface InviteView {
+  id: string
+  url: string
+  expiresAt: number
 }
 
 export interface SettingsView extends Settings {
   hasApiKey: boolean
+  invites: InviteView[]
 }
 
 export interface GoalPlan {
@@ -53,10 +75,16 @@ export interface SessionState {
 
 export interface Api {
   getSettings(): Promise<SettingsView>
-  saveSettings(patch: Partial<Settings>): Promise<SettingsView>
+  saveSettings(patch: Partial<Preferences>): Promise<SettingsView>
   setApiKey(key: string): Promise<SettingsView>
-  saveClip(name: string, mime: string, bytes: Uint8Array): Promise<Warning>
+  addSpeech(level: Level, text: string): Promise<SettingsView>
+  addClip(level: Level, name: string, mime: string, bytes: Uint8Array): Promise<SettingsView>
+  removeWarning(id: string): Promise<SettingsView>
+  markHeard(id: string): Promise<SettingsView>
   readClip(file: string): Promise<Uint8Array>
+  createInvite(myName: string): Promise<SettingsView>
+  copyInvite(id: string): Promise<void>
+  cancelInvite(id: string): Promise<SettingsView>
   start(goals: string): Promise<void>
   stop(): Promise<void>
   setPaused(paused: boolean): Promise<void>
@@ -64,6 +92,7 @@ export interface Api {
   reportAttention(report: AttentionReport): void
   sendPhoto(jpegBase64: string): void
   setOverlayInteractive(on: boolean): void
+  onSettings(cb: (s: SettingsView) => void): () => void
   onState(cb: (s: SessionState) => void): () => void
   onWarn(cb: (level: Level) => void): () => void
   onWantPhoto(cb: () => void): () => void

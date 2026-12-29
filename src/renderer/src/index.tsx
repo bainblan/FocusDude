@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { SessionState, Settings, SettingsView } from '../../shared/types'
+import type { Level, Preferences, SessionState, SettingsView } from '../../shared/types'
 import { Dude, moodOf } from './Dude'
 import { SettingsPage } from './SettingsPage'
 import { warn, silence } from './playback'
@@ -26,6 +26,18 @@ function duration(ms: number): string {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} hr ${min % 60} min`
 }
 
+/** Names who sent the lines still waiting, but gives nothing away about them. */
+function surprise(settings: SettingsView): string | null {
+  const counts = new Map<string, number>()
+  for (const w of ([1, 2, 3] as Level[]).flatMap((l) => settings.warnings[l])) {
+    if (w.kind === 'clip' && w.from && w.unheard) counts.set(w.from, (counts.get(w.from) ?? 0) + 1)
+  }
+  if (!counts.size) return null
+  const total = [...counts.values()].reduce((a, b) => a + b)
+  const names = new Intl.ListFormat('en').format(counts.keys())
+  return `${total} new ${total === 1 ? 'line' : 'lines'} from ${names}. You'll hear ${total === 1 ? 'it' : 'them'} when you slack off.`
+}
+
 function App() {
   const [settings, setSettings] = useState<SettingsView | null>(null)
   const [page, setPage] = useState<'home' | 'warnings' | 'settings'>('home')
@@ -42,14 +54,18 @@ function App() {
   useEffect(() => {
     void api.getSettings().then(setSettings)
     const offs = [
+      api.onSettings(setSettings),
       api.onState(setState),
-      api.onWarn((level) => latest.current && warn(level, latest.current)),
+      api.onWarn((level) => {
+        const played = latest.current && warn(level, latest.current)
+        if (played?.kind === 'clip' && played.unheard) void api.markHeard(played.id).then(setSettings)
+      }),
       api.onWantPhoto(() => watcher.current && api.sendPhoto(watcher.current.snapshot()))
     ]
     return () => offs.forEach((off) => off())
   }, [])
 
-  const save = useCallback(async (patch: Partial<Settings>) => setSettings(await api.saveSettings(patch)), [])
+  const save = useCallback(async (patch: Partial<Preferences>) => setSettings(await api.saveSettings(patch)), [])
 
   if (!settings) return null
 
@@ -118,7 +134,7 @@ function App() {
   return (
     <main className={tone}>
       <video ref={video} muted playsInline hidden={!running || state!.paused || page !== 'home'} aria-label="Your camera" />
-      {page === 'warnings' && <WarningsPage settings={settings} save={save} back={() => setPage('home')} />}
+      {page === 'warnings' && <WarningsPage settings={settings} setSettings={setSettings} back={() => setPage('home')} />}
       {page === 'settings' && (
         <SettingsPage settings={settings} save={save} setSettings={setSettings} running={running} back={() => setPage('home')} />
       )}
@@ -153,7 +169,7 @@ function App() {
 
 function Setup(props: {
   settings: SettingsView
-  save: (p: Partial<Settings>) => Promise<void>
+  save: (p: Partial<Preferences>) => Promise<void>
   summary: SessionState | null
   starting: boolean
   error: string
@@ -161,6 +177,7 @@ function Setup(props: {
 }) {
   const { settings, summary } = props
   const [goals, setGoals] = useState(settings.lastGoals)
+  const waiting = surprise(settings)
   return (
     <form
       onSubmit={(e) => {
@@ -176,6 +193,7 @@ function Setup(props: {
             : ` and got caught ${summary.alerts === 1 ? 'once' : `${summary.alerts} times`}, losing ${duration(summary.totalDistractedMs)}.`}
         </p>
       )}
+      {waiting && <p className="card">{waiting}</p>}
       <label htmlFor="goals"><h1>What are you working on?</h1></label>
       <textarea
         id="goals"

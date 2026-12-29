@@ -1,0 +1,73 @@
+@font-face {
+  font-family: 'Gabarito Variable';
+  src: url('/gabarito.woff2') format('woff2-variations');
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+:root {
+  --ink: #1b1f3b;
+  --idle: #c9d3f5;
+  --green: #4cc27a;
+  --yellow: #ffc933;
+  --red: #ff5c4d;
+  --paper: #ffffff;
+  font: 400 17px/1.45 'Gabarito Variable', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--idle);
+  -webkit-text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+main { max-width: 520px; margin: 0 auto; padding: 28px 18px 48px; display: grid; gap: 22px; }
+main header { display: grid; gap: 8px; }
+h1 { font-size: 32px; line-height: 1.1; font-weight: 750; text-wrap: balance; overflow-wrap: anywhere; }
+h2 { font-size: 24px; line-height: 1.15; font-weight: 700; }
+.fine { font-size: 15px; }
+
+#message { min-height: 90vh; min-height: 90svh; align-content: center; justify-items: center; text-align: center; gap: 12px; }
+#message .face { width: 170px; margin-bottom: 8px; }
+
+form, #levels { display: grid; gap: 14px; }
+label { font-weight: 600; margin-top: 8px; }
+#error { font-weight: 600; }
+#error:empty { display: none; }
+
+button, input {
+  font: inherit;
+  color: inherit;
+  min-height: 48px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 9px 16px;
+}
+input { width: 100%; }
+button { cursor: pointer; font-weight: 600; touch-action: manipulation; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary, button.recording { background: var(--ink); color: var(--paper); }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+.level { border-radius: 16px; padding: 18px; display: grid; grid-template-columns: 68px 1fr; gap: 14px; align-items: center; }
+.level > :nth-child(n + 3) { grid-column: 1 / -1; }
+.level-1 { background: var(--green); }
+.level-2 { background: var(--yellow); }
+.level-3 { background: var(--red); }
+
+.face circle { fill: var(--paper); stroke: var(--ink); stroke-width: 7; }
+.face .pupil { fill: var(--ink); stroke: none; }
+.face path { fill: none; stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
+
+ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+ul:empty { display: none; }
+li { display: flex; align-items: center; gap: 4px; background: var(--paper); border-radius: 10px; padding: 2px 4px 2px 14px; }
+li span { flex: 1; font-variant-numeric: tabular-nums; }
+li button { border: 0; padding: 9px 12px; background: none; text-decoration: underline; text-underline-offset: 3px; }
+.record { font-variant-numeric: tabular-nums; }
+
+@media (hover: hover) {
+  button:hover:not(:disabled) { background: #e9ecfa; }
+  button.primary:hover:not(:disabled), button.recording:hover { background: #32375e; }
+}
