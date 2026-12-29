@@ -19,6 +19,7 @@ export interface EngineOutput {
 /** How long each distraction is tolerated before the timer appears. */
 const GRACE_MS: Record<ReasonKind, number> = {
   screen: 1_500,
+  stalling: 0,
   photo: 500,
   phone: 3_000,
   away: 5_000,
@@ -26,6 +27,9 @@ const GRACE_MS: Record<ReasonKind, number> = {
   absent: 15_000
 }
 const GRACE_SCALE: Record<Strictness, number> = { chill: 1.7, normal: 1, strict: 0.6 }
+
+/** How long to put up with windows that are neither work nor clearly a distraction, such as email. */
+const STALL_MS = 45_000
 
 const RED_AFTER_MS = 10_000
 const WARN_AT: [number, Level][] = [[0, 1], [12_000, 2], [26_000, 3]]
@@ -66,6 +70,8 @@ export class DistractionEngine {
   private calmMs = 0
   private relapseMs = 0
   private warningsGiven = 0
+  /** Builds in neutral windows and drains twice as fast during real work. */
+  private idleMs = 0
   private last: number | null = null
 
   constructor(private strictness: Strictness = 'normal') {}
@@ -73,7 +79,7 @@ export class DistractionEngine {
   step(now: number, input: EngineInput): EngineOutput {
     const dt = this.last === null ? 0 : Math.min(Math.max(now - this.last, 0), MAX_TICK_MS)
     this.last = now
-    const reason = findReason(input)
+    const reason = this.reasonFor(input, dt)
     let warn: Level | null = null
 
     if (this.phase === 'focused') {
@@ -128,6 +134,21 @@ export class DistractionEngine {
       reason: this.phase === 'focused' ? null : this.reason,
       warn
     }
+  }
+
+  private reasonFor(input: EngineInput, dt: number): ReasonKind | null {
+    const limit = STALL_MS * GRACE_SCALE[this.strictness]
+    const onPaper = input.attention === 'down' && (input.paperNotes || input.bookVisible)
+    if (input.screen === 'neutral' && !onPaper) this.idleMs = Math.min(limit, this.idleMs + dt)
+    else if (input.screen === 'on_task') this.idleMs = Math.max(0, this.idleMs - 2 * dt)
+
+    const reason = findReason(input)
+    if (reason) return reason
+    if (input.screen === 'neutral' && !onPaper && this.idleMs >= limit) return 'stalling'
+    // Hopping to another page isn't going back to work until that page turns out to be work.
+    const alerting = this.phase === 'yellow' || this.phase === 'red'
+    const onScreen = this.reason === 'screen' || this.reason === 'stalling'
+    return input.screen === 'checking' && alerting && onScreen ? this.reason : null
   }
 
   private nextWarning(): Level | null {

@@ -16,7 +16,7 @@ function Overlay() {
       <Dude mood={moodOf(state)} timerMs={state.distractedMs} />
       <div className="popup-side">
         <p className="bubble">{state.phase === 'recovering' ? 'Good. Carry on.' : state.reason?.label}</p>
-        {state.reason?.kind === 'screen' && state.phase === 'red' && (
+        {(state.reason?.kind === 'screen' || state.reason?.kind === 'stalling') && state.window && state.phase !== 'recovering' && (
           <button
             // The window ignores clicks everywhere else, so what's underneath stays usable.
             onMouseEnter={() => api.setOverlayInteractive(true)}

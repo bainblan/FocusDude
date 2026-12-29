@@ -16,13 +16,14 @@ npm run dev
 ```
 
 Paste a [Claude API key](https://platform.claude.com/settings/keys) into Settings, or set `ANTHROPIC_API_KEY`. Without
-one, webcam tracking still works, but only well-known distractions such as TikTok are recognised on screen.
+one, webcam tracking still works, but windows are judged by the words in their titles, so expect more false alarms.
 
 ## What sets it off
 
 | Distraction | Default slack | Timer |
 |---|---|---|
 | A window unrelated to your goal | 1.5 seconds | Red straight away |
+| Something neither work nor clearly a distraction, such as email or YouTube's home page | 45 seconds | Yellow, then red |
 | Using your phone | 3 seconds | Yellow, red after 10 more seconds |
 | Looking away | 5 seconds | Yellow, then red |
 | Looking down, unless you're taking paper notes or a book is in view | 10 seconds | Yellow, then red |
@@ -39,7 +40,11 @@ back to its window. You only find out what they said when you slack off.
 
 A link lasts 7 days and works for up to 10 people at a time.
 
-If it flags a window you do need, click **This is for work** beside the timer.
+Web pages count as unrelated unless there's a reason to think they're work. Browsers, media players and chat apps are
+judged even when they're only in view beside your work, and so are pop-out videos.
+
+If it flags a window you do need, click **This is for work** beside the timer. FocusDude then accepts pages on the same
+subject, or the whole app if it isn't a browser, until the session ends.
 
 ## Privacy
 

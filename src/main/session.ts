@@ -1,20 +1,24 @@
-import { activeWindow } from 'get-windows'
+import { activeWindow, openWindows, type Result } from 'get-windows'
 import { DistractionEngine } from '../shared/engine'
 import type { AttentionReport, GoalPlan, Level, ReasonKind, SessionState, Settings, Verdict } from '../shared/types'
-import { guessVerdict, windowKey } from '../shared/windows'
+import { couldDistract, guessVerdict, isPoppedOut, showing, showsContent, subjectOf, titleParts, topicWords, windowKey, type OpenWindow } from '../shared/windows'
 import { Claude, explainFailure } from './claude'
 
 const TICK_MS = 250
 const WINDOW_POLL_MS = 1_000
 /** A title must hold still this long before Claude is asked about it. */
 const SETTLE_MS = 1_000
+/** Some titles never hold still, and Claude can be slow. After this long, go by the title alone. */
+const UNDECIDED_MS = 5_000
+const BLIND_AFTER_MS = 10_000
+const VIDEO_SITE = /\b(youtube|vimeo|dailymotion)\b/i
 const RETRY_CLAUDE_MS = 30_000
 const ATTENTION_STALE_MS = 3_000
 const PHOTO_ROUTINE_MS = 60_000
 const PHOTO_SUSPICIOUS_MS = 20_000
 const PHOTO_VALID_MS = 25_000
 
-const LABELS: Record<Exclude<ReasonKind, 'screen' | 'photo'>, string> = {
+const LABELS: Record<Exclude<ReasonKind, 'screen' | 'stalling' | 'photo'>, string> = {
   phone: 'On your phone',
   down: 'Looking down',
   away: 'Looking away',
@@ -31,6 +35,16 @@ interface Judged {
   label: string
 }
 
+interface Watched extends OpenWindow {
+  key: string
+  /** When the title last changed. */
+  since: number
+  /** When it last went from being judged to not. */
+  undecidedSince: number
+}
+
+type Seen = Judged | { verdict: 'checking'; label: string }
+
 interface Hooks {
   onState(state: SessionState): void
   onWarn(level: Level): void
@@ -45,7 +59,15 @@ export class Session {
   private stopped = false
 
   private judged = new Map<string, Judged>()
-  private current: { key: string; app: string; title: string; since: number } | null = null
+  /** The active window first, then others in view that could distract. */
+  private watched: Watched[] = []
+  private ownWindowActive = false
+  private sawWindowAt = Date.now()
+  /** Whole apps the user said are for work. */
+  private allowedApps = new Set<string>()
+  private vouchedTitles: string[] = []
+  private vouchedWords: string[] = []
+  private videoIsWork = false
   private asking = false
   private claudeDownUntil = 0
 
@@ -83,7 +105,12 @@ export class Session {
   }
 
   allowCurrentWindow(): void {
-    if (this.current) this.judged.set(this.current.key, { verdict: 'on_task', label: this.current.title })
+    const { window: w } = this.look()
+    if (!w) return
+    this.judged.set(w.key, { verdict: 'on_task', label: w.title })
+    this.vouchedTitles = [...this.vouchedTitles, `${w.app}: ${w.title}`].slice(-20)
+    if (showsContent(w.app, w.title)) this.vouchedWords.push(...subjectOf(w.app, w.title))
+    else this.allowedApps.add(w.app)
   }
 
   setAttention(report: AttentionReport): void {
@@ -115,28 +142,43 @@ export class Session {
 
   private async pollWindow(): Promise<void> {
     if (this.paused) return
-    const active = await activeWindow().catch(() => undefined)
+    const [active, open] = await Promise.all([
+      activeWindow().catch(() => undefined),
+      openWindows().catch((): Result[] => [])
+    ])
     if (this.stopped) return
-    // Our own windows are never a distraction.
-    if (!active || active.owner.processId === process.pid) {
-      this.current = null
-      return
-    }
-    const app = active.owner.name
-    // On macOS the site address is available too.
-    const title = 'url' in active && active.url ? `${active.title} (${hostOf(active.url)})` : active.title
-    const key = windowKey(app, title)
-    if (this.current?.key !== key) this.current = { key, app, title, since: Date.now() }
-    await this.judgeCurrent()
+    const now = Date.now()
+    if (active) this.sawWindowAt = now
+    this.ownWindowActive = active?.owner.processId === process.pid
+
+    const others = showing(open)
+      .filter((w) => w.owner.processId !== process.pid && w.id !== active?.id)
+      .map(describe)
+      .filter(couldDistract)
+    const seen = [...(active && !this.ownWindowActive ? [describe(active)] : []), ...others]
+    const before = this.watched
+    this.watched = seen.map((w, i) => {
+      const key = windowKey(w.app, w.title)
+      const same = before.find((b) => b.key === key)
+      if (same) return { ...same, title: w.title }
+      // The same window with a title that keeps changing stays undecided, rather than starting afresh.
+      const previous = i === 0 && before[0]?.app === w.app && !this.known(before[0]) ? before[0] : null
+      return { ...w, key, since: now, undecidedSince: previous?.undecidedSince ?? now }
+    })
+    const active0 = this.watched[0]
+    const video = active0 && VIDEO_SITE.test(active0.title) && this.known(active0)
+    if (video) this.videoIsWork = video.verdict === 'on_task'
+    await this.judgeNext()
   }
 
-  private async judgeCurrent(): Promise<void> {
-    const w = this.current
+  private async judgeNext(): Promise<void> {
     const now = Date.now()
-    if (!w || this.asking || this.judged.has(w.key) || now - w.since < SETTLE_MS || now < this.claudeDownUntil) return
+    if (this.asking || now < this.claudeDownUntil) return
+    const w = this.watched.find((x) => !this.known(x) && (now - x.since >= SETTLE_MS || now - x.undecidedSince >= UNDECIDED_MS))
+    if (!w) return
     this.asking = true
     try {
-      const result = await this.claude.judgeWindow(this.goals, this.plan, w.app, w.title)
+      const result = await this.claude.judgeWindow(this.goals, this.plan, this.vouchedTitles, w.app, w.title)
       // The user may have allowed the window while Claude was thinking.
       if (!this.judged.has(w.key)) this.judged.set(w.key, result)
       this.claudeWorked()
@@ -147,15 +189,38 @@ export class Session {
     }
   }
 
-  private verdict(): (Judged | { verdict: 'checking'; label: string }) | null {
-    const w = this.current
-    if (!w) return null
-    const known = this.judged.get(w.key)
+  private known(w: Watched): Judged | null {
+    if (this.allowedApps.has(w.app)) return { verdict: 'on_task', label: w.title }
+    const judged = this.judged.get(w.key)
+    if (judged) return judged
+    // A pop-out player doesn't say what it's playing, so go by the last video that was open.
+    if (isPoppedOut(w.title)) return { verdict: this.videoIsWork ? 'on_task' : 'off_task', label: 'A pop-out video' }
+    return null
+  }
+
+  private judge(w: Watched): Seen {
+    const known = this.known(w)
     if (known) return known
-    if (Date.now() < this.claudeDownUntil) {
-      return { verdict: guessVerdict(w.app, w.title, this.goals), label: w.title || w.app }
+    const label = titleParts(w.app, w.title).join(' - ') || w.app
+    const now = Date.now()
+    if (now < this.claudeDownUntil || now - w.undecidedSince >= UNDECIDED_MS) {
+      return { verdict: guessVerdict(w, this.goals, this.vouchedWords), label }
     }
-    return { verdict: 'checking', label: w.title || w.app }
+    return { verdict: 'checking', label }
+  }
+
+  /** What's on screen, judged by the worst of it: a video beside the essay still counts. */
+  private look(): { window: Watched | null; seen: Seen | null } {
+    const judged = this.watched.map((window) => ({ window, seen: this.judge(window) }))
+    const bad = judged.find(({ seen }) => seen.verdict === 'off_task')
+    if (bad) return bad
+    if (this.ownWindowActive) return { window: null, seen: { verdict: 'neutral', label: 'FocusDude' } }
+    // Others were only checked for distractions, so they don't count as work.
+    return judged[0] && this.sawActive() ? judged[0] : { window: null, seen: null }
+  }
+
+  private sawActive(): boolean {
+    return Date.now() - this.sawWindowAt < BLIND_AFTER_MS
   }
 
   private claudeWorked(): void {
@@ -172,23 +237,23 @@ export class Session {
   private tick(): void {
     const now = Date.now()
     if (this.paused) {
-      this.hooks.onState(this.state({ phase: 'focused', distractedMs: 0, reason: null }, null))
+      this.hooks.onState(this.state({ phase: 'focused', distractedMs: 0, reason: null }, null, null))
       return
     }
     const fresh = now - this.reportedAt < ATTENTION_STALE_MS
     const attention = fresh ? this.report.attention : 'unknown'
     const photo = this.photo && now - this.photo.at < PHOTO_VALID_MS ? this.photo : null
-    const window = this.verdict()
+    const { window, seen } = this.look()
 
     const out = this.engine.step(now, {
       attention,
       bookVisible: this.report.bookVisible,
       paperNotes: this.settings.paperNotes,
-      screen: window?.verdict ?? null,
+      screen: seen?.verdict ?? null,
       photo: photo ? (photo.distracted ? 'distracted' : 'clear') : null
     })
 
-    this.hooks.onState(this.state(out, window))
+    this.hooks.onState(this.state(out, window, seen))
     if (out.warn) this.hooks.onWarn(out.warn)
 
     if (this.settings.photoCheck && fresh && !this.photoBusy && now >= this.claudeDownUntil) {
@@ -200,27 +265,46 @@ export class Session {
     }
   }
 
+  private advice(): string | null {
+    if (!this.sawActive()) return "I can't tell which window you're using, so I'm going by the webcam alone."
+    if (this.notice && !topicWords(this.goals).length) {
+      return `${this.notice} Your goal doesn't name a topic, so add one, such as "history homework on the Roman Empire".`
+    }
+    return this.notice
+  }
+
   private state(
     out: { phase: SessionState['phase']; distractedMs: number; reason: ReasonKind | null },
-    window: ReturnType<Session['verdict']>
+    window: Watched | null,
+    seen: Seen | null
   ): SessionState {
     const label =
-      out.reason === 'screen' ? window?.label : out.reason === 'photo' ? this.photo?.label : out.reason && LABELS[out.reason]
+      out.reason === 'screen'
+        ? seen?.label
+        : out.reason === 'stalling'
+          ? `Still on ${seen?.label}?`
+          : out.reason === 'photo' ? this.photo?.label : out.reason && LABELS[out.reason]
     return {
       running: true,
       paused: this.paused,
       phase: out.phase,
       distractedMs: out.distractedMs,
       reason: out.reason && { kind: out.reason, label: label || 'Distracted' },
-      window: this.current && window && { app: this.current.app, title: this.current.title, verdict: window.verdict },
+      window: window && seen && { app: window.app, title: window.title, verdict: seen.verdict },
       attention: this.report.attention,
       plan: this.plan,
       focusedMs: this.engine.focusedMs,
       totalDistractedMs: this.engine.totalDistractedMs,
       alerts: this.engine.alerts,
-      notice: this.notice
+      notice: this.advice()
     }
   }
+}
+
+function describe(w: Result): OpenWindow {
+  // On macOS the site address is available too.
+  const title = 'url' in w && w.url ? `${w.title} (${hostOf(w.url)})` : w.title
+  return { app: w.owner.name, title, path: w.owner.path }
 }
 
 function hostOf(url: string): string {

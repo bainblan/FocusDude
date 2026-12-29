@@ -83,7 +83,10 @@ function createWindows(): void {
       if (url.startsWith('https://')) void shell.openExternal(url)
       return { action: 'deny' }
     })
-    win.webContents.on('will-navigate', (event) => event.preventDefault())
+    // Pages stay put, but may reload themselves, which the dev server relies on.
+    win.webContents.on('will-navigate', (event) => {
+      if (event.url !== win.webContents.getURL()) event.preventDefault()
+    })
   }
 }
 

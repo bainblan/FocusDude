@@ -1,7 +1,7 @@
 export type Attention = 'unknown' | 'screen' | 'down' | 'away' | 'phone' | 'absent'
 export type Verdict = 'on_task' | 'neutral' | 'off_task'
 export type Phase = 'focused' | 'yellow' | 'red' | 'recovering'
-export type ReasonKind = 'screen' | 'photo' | 'phone' | 'down' | 'away' | 'absent'
+export type ReasonKind = 'screen' | 'stalling' | 'photo' | 'phone' | 'down' | 'away' | 'absent'
 export type Level = 1 | 2 | 3
 export type Strictness = 'chill' | 'normal' | 'strict'
 
