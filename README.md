@@ -64,6 +64,11 @@ subject, or the whole app if it isn't a browser, until the session ends.
 - Lines from friends wait on FocusDude's server until your app collects them, or for 30 days at most. Your friend sees
   the name you enter when you make the link. 
 
+## Make the Windows installer
+
+`npm run installer` puts `FocusDude-Setup-<version>.exe` in `dist/`. It isn't signed, so Windows warns people before they
+run it: **More info**, then **Run anyway**.
+
 ## How it fits together
 
 | File | Job |

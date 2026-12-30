@@ -1,0 +1,14 @@
+appId: com.bainblan.focusdude
+productName: FocusDude
+files:
+  - out/**
+  - package.json
+  # Only used while installing get-windows, and has known security holes.
+  - '!node_modules/tar/**'
+# get-windows ships ready-made binaries that work with any Electron version.
+npmRebuild: false
+electronLanguages: [en-US]
+win:
+  target: nsis
+nsis:
+  artifactName: FocusDude-Setup-${version}.${ext}
