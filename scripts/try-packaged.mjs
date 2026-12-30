@@ -32,8 +32,8 @@ try {
   await main.click('text=Watch me work')
   await main.waitForSelector('text=End session', { timeout: 60_000 })
   check('session starts', true)
-  // A pretend camera has no face in it, so this ends with the timer popping up.
-  await main.waitForFunction(() => window.latest?.phase === 'yellow', null, { timeout: 60_000 })
+  // A pretend camera has no face in it, so the timer pops up, or sooner if another window counts as a distraction.
+  await main.waitForFunction(() => ['yellow', 'red'].includes(window.latest?.phase), null, { timeout: 60_000 })
   const popup = await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('overlay'))
     return { visible: w.isVisible(), ...w.getBounds() }
@@ -41,9 +41,15 @@ try {
   check('timer pops up', popup.visible, JSON.stringify(popup))
   console.log('state', JSON.stringify(await main.evaluate(() => window.latest)))
   await main.screenshot({ path: path.join(import.meta.dirname, 'session.png') })
+  const quit = new Promise((resolve) => app.process().once('exit', () => resolve(true)))
+  await app.evaluate(({ BrowserWindow }) => {
+    const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('index'))
+    setTimeout(() => w.close(), 50)
+  })
+  check('quits when closed during a session', await Promise.race([quit, new Promise((r) => setTimeout(r, 8_000, false))]))
 } catch (error) {
   check('no errors', false, error.message)
 } finally {
-  await app.close()
+  app.process().kill()
 }
 process.exit(failed ? 1 : 0)

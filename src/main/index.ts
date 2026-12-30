@@ -68,7 +68,15 @@ function createWindows(): void {
     title: 'FocusDude', backgroundColor: '#c9d3f5', autoHideMenuBar: true, webPreferences
   })
   main.maximize()
-  main.on('closed', () => app.quit())
+  main.on('close', () => {
+    // A session that outlives its window fails trying to update it, and the app never finishes quitting.
+    session?.stop()
+    session = null
+  })
+  main.on('closed', () => {
+    main = null
+    app.quit()
+  })
   main.on('focus', collectLines)
   load(main, 'index.html')
 
