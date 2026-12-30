@@ -8,7 +8,8 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    # Either kind can build for both, and GitHub's queue is slower for Apple chips.
+    runs-on: macos-15-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
