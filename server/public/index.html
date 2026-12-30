@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#c9d3f5" />
+    <title>FocusDude: get yelled at until you work</title>
+    <meta name="description" content="A desktop study buddy that notices when you slack off and plays recordings of your friends telling you to stop." />
+    <meta property="og:title" content="FocusDude" />
+    <meta property="og:description" content="A desktop study buddy that notices when you slack off and plays recordings of your friends telling you to stop." />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="/home.css" />
+    <script type="module" src="/home.js"></script>
+  </head>
+  <body>
+    <header id="hero" class="idle">
+      <div class="wrap">
+        <div class="pitch">
+          <p class="name">FocusDude</p>
+          <h1>Get yelled at until you work</h1>
+          <p class="lead">
+            Tell FocusDude what you’re working on. Wander off and a face pops up in the corner of your screen, starts a
+            timer, and plays recordings of your friends telling you to stop.
+          </p>
+          <p class="get"><span class="button">Coming soon for Mac and Windows</span></p>
+          <p class="fine">For computers with a webcam. <a href="#privacy">What it sees and sends</a></p>
+        </div>
+        <div class="demo">
+          <svg id="dude" viewBox="0 0 200 200" role="img" aria-label="The FocusDude face"></svg>
+          <p id="bubble" aria-live="polite">Switch to another tab. See what happens when you come back.</p>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <section class="caught">
+        <div class="wrap">
+          <h2>How long you can get away with it</h2>
+          <dl>
+            <div><dt>Opening something unrelated</dt><dd>1.5 seconds</dd></div>
+            <div><dt>Picking up your phone</dt><dd>3 seconds</dd></div>
+            <div><dt>Looking away from the screen</dt><dd>5 seconds</dd></div>
+            <div><dt>Looking down, unless you’re taking notes</dt><dd>10 seconds</dd></div>
+            <div><dt>Leaving your chair</dt><dd>15 seconds</dd></div>
+          </dl>
+          <p>That’s the normal setting. You can make it stricter or more relaxed, and one click tells it a page is for work.</p>
+        </div>
+      </section>
+
+      <section class="friends">
+        <div class="wrap">
+          <h2>Your friends do the yelling</h2>
+          <p>
+            Send a friend a link and they record lines for you on their phone: one to nudge you, one that’s annoyed and
+            one that’s furious. They don’t need an account or the app. You won’t know what they said until you slack off.
+          </p>
+        </div>
+      </section>
+
+      <section id="install">
+        <div class="wrap">
+          <h2>Windows will warn you about it</h2>
+          <p>
+            FocusDude is new and doesn’t have a paid signing certificate yet, so Windows doesn’t recognize it. When you
+            open the installer:
+          </p>
+          <ol>
+            <li>A box says “Windows protected your PC”. Click <strong>More info</strong>.</li>
+            <li>Click <strong>Run anyway</strong>. FocusDude installs and opens by itself.</li>
+          </ol>
+          <p>Only do that with a copy you got from this page. You can also <a href="https://github.com/bainblan/FocusDude">read all of its code</a> first.</p>
+        </div>
+      </section>
+
+      <section id="privacy">
+        <div class="wrap">
+          <h2>What it sees and sends</h2>
+          <h3>Your webcam</h3>
+          <p>
+            The camera is on while the app is open, except on breaks. The video is checked on your own computer. It isn’t
+            saved or uploaded, unless you turn on photo checks. Those are off to start with. They send one to
+            three stills a minute to Claude, an AI made by Anthropic.
+          </p>
+          <h3>What’s on your screen</h3>
+          <p>
+            During a session, your goal goes to Claude to be judged, with the app name and title of the window you’re
+            using and of any browser, player or chat app in view. Titles can include document names and email subjects.
+            FocusDude never takes pictures of your screen.
+          </p>
+          <h3>Our server</h3>
+          <p>
+            Those checks pass through our server, which doesn’t store them. It counts how many you make, using a random ID
+            and a scrambled form of your network address. Recordings from friends wait there until your app collects them,
+            for 30 days at most.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>Found a problem? <a href="https://github.com/bainblan/FocusDude/issues">Report it on GitHub</a>.</p>
+      </div>
+    </footer>
+  </body>
+</html>
