@@ -115,7 +115,7 @@ dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .level li .secret { flex: none; padding: 6px 8px; }
 .invites ul { list-style: none; padding: 0; display: grid; gap: 10px; }
 .invites li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.invites li span { flex: 1; min-width: 130px; }
+.invites li span { flex: 1 0 100%; }
 .level form { display: flex; gap: 8px; }
 
 /* The pop-up timer in the corner of the screen */

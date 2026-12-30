@@ -7,14 +7,11 @@ import type { InviteView, Level, Preferences, Settings, SettingsView, Warning } 
 
 const LEVELS: Level[] = [1, 2, 3]
 
-const say = (id: string, text: string): Warning => ({ id, kind: 'speech', text })
+/** Lines that early versions came with. Settings saved back then still hold them. */
+const RETIRED = new Set(['d1', 'd2', 'd3', 'd4', 'd5', 'd6'])
 
 const DEFAULTS: Settings = {
-  warnings: {
-    1: [say('d1', 'Hey. Eyes on the prize, buddy.'), say('d2', 'Psst. That is not what you said you would be doing.')],
-    2: [say('d3', 'I am not mad. I am just disappointed. Actually, I am a little mad.'), say('d4', 'Your deadline called. It is laughing at you.')],
-    3: [say('d5', 'Put it down! Put it down right now! Get back to work!'), say('d6', 'This is how empires fall! Focus!')]
-  },
+  warnings: { 1: [], 2: [], 3: [] },
   strictness: 'normal',
   photoCheck: false,
   paperNotes: false,
@@ -46,6 +43,9 @@ export class Store {
       // First run, or an unreadable file: start from defaults.
     }
     this.data = { ...DEFAULTS, ...saved }
+    const { warnings } = this.data
+    const kept = (level: Level): Warning[] => warnings[level].filter((w) => !RETIRED.has(w.id))
+    this.data.warnings = { 1: kept(1), 2: kept(2), 3: kept(3) }
     // An unreadable settings file must not cost anyone their recordings.
     if (saved) this.removeUnusedClips()
   }
@@ -79,7 +79,7 @@ export class Store {
   }
 
   addSpeech(level: Level, text: string): void {
-    this.addWarnings([[level, say(randomUUID(), text)]])
+    this.addWarnings([[level, { id: randomUUID(), kind: 'speech', text }]])
   }
 
   async addClip(level: Level, name: string, mime: string, bytes: Uint8Array): Promise<void> {

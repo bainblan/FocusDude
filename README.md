@@ -3,8 +3,8 @@
 A desktop study buddy that watches you through your webcam and heckles you when you stop working.
 
 Type in what you're working on. When you drift, a round timer with a face pops up in the bottom left corner of your
-screen and starts talking, and it gets less polite the longer you ignore it. Get back to work and it turns green, then
-goes away.
+screen and plays lines recorded by you or your friends, which get angrier the longer you ignore it. Get back to work and
+it turns green, then goes away.
 
 The main window opens maximized, with your camera in the middle. White lines trace your face, red dots and lines mark its
 features and where your eyes point, and boxes mark any phone or book it spots. The camera is only on during a session.
@@ -34,11 +34,12 @@ false alarms.
 | Leaving | 15 seconds | Yellow, then red |
 
 Warnings come at three levels: Nudge, Annoyed and Furious. Each can hold lines to read aloud, recordings from your
-microphone, and sound files.
+microphone, and sound files. FocusDude comes with none, so until you or a friend add some, the timer pops up without a
+sound. An empty level plays a line from another one.
 
 ## Get yelled at by a friend
 
-On the Warnings page, make a link and send it to a friend. They record lines in their browser, with no app or account,
+On the main screen, make a link and send it to a friend. They record lines in their browser, with no app or account,
 and can listen back before sending. FocusDude collects the lines when it opens, when a session starts, or when you come
 back to its window. You only find out what they said when you slack off.
 

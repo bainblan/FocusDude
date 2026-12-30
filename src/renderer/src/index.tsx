@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { createRoot } from 'react-dom/client'
 import type { Level, Preferences, SessionState, SettingsView } from '../../shared/types'
 import { Dude, moodOf } from './Dude'
+import { Invites } from './Invites'
 import { SettingsPage } from './SettingsPage'
 import { warn, silence } from './playback'
 import { drawTrace } from './trace'
@@ -188,7 +189,10 @@ function App() {
                 end={end}
               />
             ) : (
-              <Setup settings={settings} save={save} summary={summary} starting={starting} error={error} start={start} />
+              <>
+                <Setup settings={settings} save={save} summary={summary} starting={starting} error={error} start={start} />
+                <Invites settings={settings} setSettings={setSettings} />
+              </>
             )}
             <nav>
               <button className="quiet" onClick={() => setPage('warnings')}>Warnings</button>

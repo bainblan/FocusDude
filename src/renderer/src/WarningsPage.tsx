@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Level, SettingsView } from '../../shared/types'
-import { Invites } from './Invites'
 import { play, silence } from './playback'
 
 const LEVELS: { level: Level; name: string; when: string }[] = [
@@ -59,6 +58,8 @@ export function WarningsPage({ settings, setSettings, back }: {
     }
   }
 
+  const silent = LEVELS.every(({ level }) => settings.warnings[level].length === 0)
+
   return (
     <section className="page">
       <header>
@@ -67,11 +68,13 @@ export function WarningsPage({ settings, setSettings, back }: {
         <p>One is picked at random each time. New lines from friends go first.</p>
       </header>
       {error && <p className="card" role="alert">{error}</p>}
-      <Invites settings={settings} setSettings={setSettings} />
       {LEVELS.map(({ level, name, when }) => (
         <fieldset key={level} className={`level level-${level}`}>
           <legend>{name}</legend>
           <p>{when}</p>
+          {settings.warnings[level].length === 0 && (
+            <p>{silent ? 'Nothing here yet, so the timer pops up without a sound.' : 'Nothing here yet, so it plays a line from another level.'}</p>
+          )}
           <ul>
             {settings.warnings[level].map((w) => {
               const text = w.kind === 'speech' ? w.text : w.name
