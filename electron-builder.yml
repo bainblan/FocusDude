@@ -8,6 +8,20 @@ files:
 # get-windows ships ready-made binaries that work with any Electron version.
 npmRebuild: false
 electronLanguages: [en-US]
+mac:
+  # One download for both Intel and Apple chips.
+  target:
+    - target: dmg
+      arch: universal
+  category: public.app-category.productivity
+  # Signed without an Apple account, which Apple chips need to run it at all. People still have to approve it.
+  identity: '-'
+  hardenedRuntime: false
+  extendInfo:
+    NSCameraUsageDescription: FocusDude watches whether you're looking at your work. The video stays on this computer unless you turn on photo checks.
+    NSMicrophoneUsageDescription: FocusDude uses the microphone when you record a warning.
+dmg:
+  artifactName: FocusDude-${version}.${ext}
 win:
   target: nsis
 publish:

@@ -3,6 +3,7 @@ import { DistractionEngine } from '../shared/engine'
 import type { AttentionReport, GoalPlan, Level, ReasonKind, SessionState, Settings, Verdict } from '../shared/types'
 import { couldDistract, guessVerdict, isPoppedOut, settleVerdict, showing, showsContent, subjectOf, titleParts, topicWords, windowKey, type OpenWindow } from '../shared/windows'
 import { explainFailure, type Judge } from './judge'
+import { needsScreenAccess } from './screenAccess'
 import { ServerError } from './server'
 
 const TICK_MS = 250
@@ -24,6 +25,9 @@ const LABELS: Record<Exclude<ReasonKind, 'screen' | 'stalling' | 'photo'>, strin
   away: 'Looking away',
   absent: 'Gone missing'
 }
+
+/** Reading web addresses on a Mac needs two more permissions, and the titles are enough. */
+const TITLES_ONLY = { accessibilityPermission: false, screenRecordingPermission: true }
 
 export const IDLE: SessionState = {
   running: false, paused: false, phase: 'focused', distractedMs: 0, reason: null, window: null,
@@ -141,10 +145,11 @@ export class Session {
   }
 
   private async pollWindow(): Promise<void> {
-    if (this.paused) return
+    // Asking macOS without permission would bring its prompt up every second.
+    if (this.paused || needsScreenAccess()) return
     const [active, open] = await Promise.all([
-      activeWindow().catch(() => undefined),
-      openWindows().catch((): Result[] => [])
+      activeWindow(TITLES_ONLY).catch(() => undefined),
+      openWindows(TITLES_ONLY).catch((): Result[] => [])
     ])
     if (this.stopped) return
     const now = Date.now()

@@ -279,6 +279,16 @@ function Setup(props: {
         </p>
       )}
       {waiting && <p className="card">{waiting}</p>}
+      {settings.needsScreenAccess && (
+        <div className="card">
+          <h2>Let FocusDude see your window titles</h2>
+          <p>
+            Without this, it only has the webcam to go by. Turn on FocusDude under Screen Recording, then quit it and open
+            it again. It reads the titles, and never takes pictures of your screen.
+          </p>
+          <button type="button" onClick={() => void api.openScreenAccess()}>Open System Settings</button>
+        </div>
+      )}
       <label htmlFor="goals"><h1>What are you working on?</h1></label>
       <textarea
         id="goals"

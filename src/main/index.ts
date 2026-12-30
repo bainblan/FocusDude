@@ -5,6 +5,7 @@ import type { AttentionReport, Level, Preferences, SessionState, SettingsView } 
 import { Friends } from './friends'
 import { Judge } from './judge'
 import { IDLE, Session } from './session'
+import { openScreenAccess } from './screenAccess'
 import { Store } from './store'
 import { keepUpdated } from './updates'
 
@@ -73,10 +74,16 @@ function createWindows(): void {
 
   overlay = new BrowserWindow({
     ...OVERLAY, show: false, frame: false, transparent: true, resizable: false, movable: false,
-    focusable: false, skipTaskbar: true, hasShadow: false, webPreferences
+    focusable: false, skipTaskbar: true, hasShadow: false, webPreferences,
+    // Lets it float over another app's full-screen window on a Mac.
+    ...(process.platform === 'darwin' && { type: 'panel' })
   })
   overlay.setAlwaysOnTop(true, 'screen-saver')
-  overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
+  overlay.setVisibleOnAllWorkspaces(true, {
+    visibleOnFullScreen: true,
+    // Otherwise macOS takes the app out of the Dock.
+    skipTransformProcessType: true
+  })
   overlay.setIgnoreMouseEvents(true, { forward: true })
   load(overlay, 'overlay.html')
 
@@ -147,6 +154,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('clip:read', (_e, file: string) => store.readClip(file))
 
+  ipcMain.handle('screen-access:open', openScreenAccess)
   ipcMain.handle('session:start', (_e, goals: string) => {
     session?.stop()
     store.save({ lastGoals: goals })

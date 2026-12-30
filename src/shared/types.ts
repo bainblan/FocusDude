@@ -42,6 +42,8 @@ export interface InviteView {
 
 export interface SettingsView extends Settings {
   invites: InviteView[]
+  /** macOS won't let the app read window titles until the user allows it. */
+  needsScreenAccess: boolean
 }
 
 export interface GoalPlan {
@@ -83,6 +85,8 @@ export interface Api {
   createInvite(myName: string): Promise<SettingsView>
   copyInvite(id: string): Promise<void>
   cancelInvite(id: string): Promise<SettingsView>
+  /** Opens the macOS page where the user can let the app read window titles. */
+  openScreenAccess(): Promise<void>
   start(goals: string): Promise<void>
   stop(): Promise<void>
   setPaused(paused: boolean): Promise<void>
