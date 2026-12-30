@@ -155,6 +155,14 @@ export function guessVerdict({ app, title, path = '' }: OpenWindow, goals: strin
   return topic.length ? 'off_task' : 'neutral'
 }
 
+/**
+ * Claude calls a blank document neutral, since its title says nothing, and neutral windows only get so long. The word
+ * rules know it's a tool for the job, so they decide when Claude has no opinion.
+ */
+export function settleVerdict(claude: Verdict, guess: Verdict): Verdict {
+  return claude === 'neutral' && guess === 'on_task' ? 'on_task' : claude
+}
+
 export interface Bounds {
   x: number
   y: number

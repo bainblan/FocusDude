@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DistractionEngine, type EngineInput, type EngineOutput } from './engine'
 import { classify, gazeFrom } from './gaze'
 import type { Verdict } from './types'
-import { couldDistract, guessVerdict, showing, subjectOf, windowKey } from './windows'
+import { couldDistract, guessVerdict, settleVerdict, showing, subjectOf, windowKey } from './windows'
 
 const working: EngineInput = {
   attention: 'screen', bookVisible: false, paperNotes: false, screen: 'on_task', photo: null
@@ -248,6 +248,13 @@ describe('judging windows without Claude', () => {
     expect(guessVerdict({ app: 'Firefox', title: 'JoJo Siwa - Wikipedia — Mozilla Firefox' }, ROME)).toBe('off_task')
     expect(guessVerdict({ app: 'Google Chrome', title: 'JoJo Siwa - Wikipedia - Google Chrome - Roman' }, ROME)).toBe('off_task')
   })
+})
+
+it('lets a blank document count as work, but never overrules Claude otherwise', () => {
+  const blank = guessVerdict({ app: 'Microsoft Word', title: 'Document1 - Word' }, 'Roman essay')
+  expect(settleVerdict('neutral', blank)).toBe('on_task')
+  expect(settleVerdict('neutral', 'off_task')).toBe('neutral')
+  expect(settleVerdict('off_task', 'on_task')).toBe('off_task')
 })
 
 describe('windows beside the active one', () => {

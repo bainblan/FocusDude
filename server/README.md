@@ -36,6 +36,9 @@ An invite's `id` is in the link and only allows recording. Its `key` is for the 
 
 `POST /api/ai/plan`, `/window` and `/photo` answer the app's questions. They need an `X-Install` header with a random ID.
 
+`node eval/windows.mjs` scores the live answers on 100 example windows, for a cent or two. Run it after changing the model
+or the prompts.
+
 ## What it can cost
 
 `DAILY_BUDGET_USD` in `wrangler.jsonc` is the most all users together can spend on Claude in a day (UTC). Checks already

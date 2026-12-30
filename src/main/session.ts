@@ -1,7 +1,7 @@
 import { activeWindow, openWindows, type Result } from 'get-windows'
 import { DistractionEngine } from '../shared/engine'
 import type { AttentionReport, GoalPlan, Level, ReasonKind, SessionState, Settings, Verdict } from '../shared/types'
-import { couldDistract, guessVerdict, isPoppedOut, showing, showsContent, subjectOf, titleParts, topicWords, windowKey, type OpenWindow } from '../shared/windows'
+import { couldDistract, guessVerdict, isPoppedOut, settleVerdict, showing, showsContent, subjectOf, titleParts, topicWords, windowKey, type OpenWindow } from '../shared/windows'
 import { explainFailure, type Judge } from './judge'
 import { ServerError } from './server'
 
@@ -180,7 +180,10 @@ export class Session {
     try {
       const result = await this.claude.window(this.goals, this.plan, this.vouchedTitles, w.app, w.title)
       // The user may have allowed the window while Claude was thinking.
-      if (!this.judged.has(w.key)) this.judged.set(w.key, result)
+      if (!this.judged.has(w.key)) {
+        const verdict = settleVerdict(result.verdict, guessVerdict(w, this.goals, this.vouchedWords))
+        this.judged.set(w.key, { ...result, verdict })
+      }
       this.claudeWorked()
     } catch (error) {
       // Claude is fine but had no answer for this title, so don't ask about it again.
