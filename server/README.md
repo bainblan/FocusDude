@@ -1,6 +1,7 @@
 # FocusDude server
 
-A Cloudflare Worker that lets a friend record FocusDude warnings from a link. Recordings wait in an R2 bucket until the
+A Cloudflare Worker with two jobs. It asks Claude the app's questions, so the API key never leaves the server, and it lets
+a friend record warnings from a link. Recordings wait in an R2 bucket until the
 inviter's app collects them.
 
 ```bash
@@ -14,6 +15,8 @@ Make an invite to try, then open the `url` it returns:
 ```bash
 curl -X POST http://localhost:8787/api/invites -d '{"from":"Sam"}'
 ```
+
+To try the AI locally, put `ANTHROPIC_API_KEY=...` in a file called `.dev.vars`, which git ignores.
 
 Phones only allow the microphone on `https` pages, so trying it on a phone needs a deployed copy.
 
@@ -31,7 +34,14 @@ An invite's `id` is in the link and only allows recording. Its `key` is for the 
 | `DELETE /api/invites/:id/lines/:batch` | Yes | Deletes a batch once it's collected |
 | `DELETE /api/invites/:id` | Yes | Cancels the invite and deletes everything in it |
 
-Limits are in `src/limits.ts`.
+`POST /api/ai/plan`, `/window` and `/photo` answer the app's questions. They need an `X-Install` header with a random ID.
+
+## What it can cost
+
+`DAILY_BUDGET_USD` in `wrangler.jsonc` is the most all users together can spend on Claude in a day (UTC). Checks already
+under way when it runs out still finish, so it can be passed by a few cents. After that, the app matches words instead.
+Limits per person and per network are in `src/limits.ts`. Set a spend limit in the Claude Console too, as a backstop. If
+you change the model in `src/ai.ts`, update the price beside it.
 
 ## First deploy
 
@@ -44,4 +54,5 @@ npx wrangler r2 bucket lifecycle add focusdude-lines clips clips/ --expire-days 
 npx wrangler r2 bucket lifecycle add focusdude-lines batches batches/ --expire-days 30
 npx wrangler r2 bucket lifecycle add focusdude-lines invites invites/ --expire-days 40
 npx wrangler deploy
+npx wrangler secret put ANTHROPIC_API_KEY   # paste the key when asked
 ```

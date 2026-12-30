@@ -1,8 +1,11 @@
-import { FaceLandmarker, FilesetResolver, ObjectDetector } from '@mediapipe/tasks-vision'
+import { FaceLandmarker, FilesetResolver, ObjectDetector, type FaceLandmarkerResult } from '@mediapipe/tasks-vision'
 import { classify, gazeFrom, median, type Gaze } from '../../shared/gaze'
 import type { AttentionReport, Strictness } from '../../shared/types'
+import type { Trace } from './trace'
 
 const LOOK_EVERY_MS = 200
+/** While you're in the app, the face is also traced between looks so the drawing keeps up with the video. */
+const TRACES_PER_LOOK = 3
 /** Objects are slower to detect and change less, so check them on every third look. */
 const OBJECTS_EVERY = 3
 const CALIBRATION_SAMPLES = 12
@@ -18,12 +21,14 @@ export interface Look extends AttentionReport {
 /** Watches the webcam. Everything here runs on this computer. */
 export class Watcher {
   private timer = 0
+  private ticks = 0
   private count = 0
   private smooth: Gaze | null = null
   private samples: Gaze[] = []
   private baseline: Gaze | null = null
   private phoneArea = 0
   private bookVisible = false
+  private things: Trace['things'] = []
 
   private constructor(
     private video: HTMLVideoElement,
@@ -31,17 +36,19 @@ export class Watcher {
     private faces: FaceLandmarker,
     private objects: ObjectDetector,
     private strictness: Strictness,
-    private onLook: (look: Look) => void
+    private onLook: (look: Look) => void,
+    private onTrace: (trace: Trace) => void
   ) {
-    this.timer = window.setInterval(() => this.look(), LOOK_EVERY_MS)
+    this.timer = window.setInterval(() => this.tick(), LOOK_EVERY_MS / TRACES_PER_LOOK)
   }
 
   static async start(
     video: HTMLVideoElement,
     strictness: Strictness,
-    onLook: (look: Look) => void
+    onLook: (look: Look) => void,
+    onTrace: (trace: Trace) => void
   ): Promise<Watcher> {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: 15 } })
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 960, frameRate: 15 } })
     try {
       video.srcObject = stream
       await video.play()
@@ -59,7 +66,7 @@ export class Watcher {
         scoreThreshold: 0.4,
         categoryAllowlist: ['cell phone', 'book']
       })
-      return new Watcher(video, stream, faces, objects, strictness, onLook)
+      return new Watcher(video, stream, faces, objects, strictness, onLook, onTrace)
     } catch (error) {
       stream.getTracks().forEach((t) => t.stop())
       throw error
@@ -87,13 +94,21 @@ export class Watcher {
     this.objects.close()
   }
 
-  private look(): void {
+  private tick(): void {
     if (this.video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !this.video.videoWidth) return
     if (!this.stream.active) return
+    const looking = this.ticks++ % TRACES_PER_LOOK === 0
+    if (!looking && !document.hasFocus()) return
     const now = performance.now()
+    const result = this.faces.detectForVideo(this.video, now)
+    if (looking) this.look(now, result)
+    this.onTrace({ face: result.faceLandmarks[0] ?? null, gaze: this.smooth, things: this.things })
+  }
+
+  private look(now: number, result: FaceLandmarkerResult): void {
     if (this.count++ % OBJECTS_EVERY === 0) this.findObjects(now)
 
-    const gaze = this.findGaze(now)
+    const gaze = this.findGaze(result)
     if (!this.baseline && gaze) {
       this.samples.push(gaze)
       if (this.samples.length >= CALIBRATION_SAMPLES) {
@@ -114,8 +129,7 @@ export class Watcher {
     })
   }
 
-  private findGaze(now: number): Gaze | null {
-    const result = this.faces.detectForVideo(this.video, now)
+  private findGaze(result: FaceLandmarkerResult): Gaze | null {
     const matrix = result.facialTransformationMatrixes[0]
     if (!matrix) return (this.smooth = null)
     const eyes = Object.fromEntries(
@@ -130,14 +144,19 @@ export class Watcher {
   }
 
   private findObjects(now: number): void {
-    const frame = this.video.videoWidth * this.video.videoHeight
+    const { videoWidth, videoHeight } = this.video
     this.phoneArea = 0
     this.bookVisible = false
+    this.things = []
     for (const d of this.objects.detectForVideo(this.video, now).detections) {
-      if (d.categories[0]?.categoryName === 'book') this.bookVisible = true
-      else if (d.boundingBox) {
-        this.phoneArea = Math.max(this.phoneArea, (d.boundingBox.width * d.boundingBox.height) / frame)
-      }
+      const isBook = d.categories[0]?.categoryName === 'book'
+      if (isBook) this.bookVisible = true
+      if (!d.boundingBox) continue
+      const { originX, originY } = d.boundingBox
+      const width = d.boundingBox.width / videoWidth
+      const height = d.boundingBox.height / videoHeight
+      if (!isBook) this.phoneArea = Math.max(this.phoneArea, width * height)
+      this.things.push({ name: isBook ? 'Book' : 'Phone', x: originX / videoWidth, y: originY / videoHeight, width, height })
     }
   }
 }

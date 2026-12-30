@@ -17,12 +17,10 @@ body.index { background: var(--idle); }
 
 /* The whole window takes the colour of your current standing. */
 main {
-  min-height: 100vh;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(340px, 26vw, 420px);
+  grid-template-rows: minmax(0, 1fr);
   background: var(--idle);
   transition: background-color 0.4s;
 }
@@ -30,21 +28,31 @@ main.focused, main.recovering { background: var(--green); }
 main.yellow { background: var(--yellow); }
 main.red { background: var(--red); }
 
-main > form, section { width: 100%; max-width: 460px; display: grid; gap: 14px; }
+/* The camera, as large as fits without cropping anything the models can see. */
+.stage { container-type: size; margin: 24px 0 24px 24px; display: grid; place-items: center; }
+.frame {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--aspect));
+  aspect-ratio: var(--aspect);
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: var(--ink);
+}
+.frame video, .frame canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.frame video { transform: scaleX(-1); }
+.camera-off { height: 100%; display: grid; place-content: center; justify-items: center; gap: 20px; color: var(--paper); font-size: 18px; }
+.camera-off .dude { width: min(38cqw, 38cqh); }
+
+/* Everything else sits beside it. */
+aside { position: relative; min-width: 0; padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
+aside > .dude { width: 150px; align-self: center; }
+aside > form, section { width: 100%; display: grid; gap: 14px; }
 h1 { font-size: 27px; line-height: 1.15; font-weight: 700; text-wrap: balance; }
 h2 { font-size: 18px; font-weight: 600; }
 p { max-width: 60ch; }
 a { color: inherit; }
 .fine { font-size: 14px; }
-
-video {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  width: 92px;
-  border-radius: 10px;
-  transform: scaleX(-1);
-}
 
 /* Dude */
 .dude { width: 200px; flex: none; }

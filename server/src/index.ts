@@ -1,7 +1,20 @@
-import { INVITE_DAYS, MAX_BATCHES, MAX_CLIP_BYTES, MAX_PER_LEVEL } from './limits'
+import Anthropic from '@anthropic-ai/sdk'
+import { ask, isKind, prepare } from './ai'
+import {
+  CHECKS_PER_INSTALL,
+  CHECKS_PER_NETWORK,
+  INVITE_DAYS,
+  MAX_BATCHES,
+  MAX_CLIP_BYTES,
+  MAX_PER_LEVEL,
+  MAX_QUESTION_BYTES
+} from './limits'
+import type { Spending } from './spending'
+
+export { Spending } from './spending'
 
 /**
- * Lets a friend record warnings from a link.
+ * Lets a friend record warnings from a link, and asks Claude the app's questions so that the API key stays here.
  *
  * An invite has two secrets. The id is in the link and only allows recording. The key stays in the
  * inviter's app and is needed to download or delete anything.
@@ -10,6 +23,13 @@ export interface Env {
   BUCKET: R2Bucket
   ASSETS: Fetcher
   LIMIT: RateLimit
+  AI_LIMIT: RateLimit
+  SPENDING: DurableObjectNamespace<Spending>
+  /** A secret. Without it, the app falls back to matching words. */
+  ANTHROPIC_API_KEY?: string
+  /** Only set in tests. */
+  ANTHROPIC_BASE_URL?: string
+  DAILY_BUDGET_USD: string
 }
 
 interface Invite {
@@ -32,6 +52,7 @@ interface Batch {
 const DAY = 24 * 60 * 60 * 1000
 const MAX_BODY_BYTES = 9 * MAX_CLIP_BYTES + 64 * 1024
 const MAX_NAME = 40
+const LOST_ANSWER_USD = 0.003
 
 const PAGE_HEADERS = {
   'Content-Security-Policy':
@@ -82,6 +103,52 @@ function audioType(bytes: Uint8Array): string | null {
 async function limit(request: Request, env: Env): Promise<void> {
   const { success } = await env.LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' })
   if (!success) throw new Refusal(429, 'slow_down')
+}
+
+/** One IPv6 connection has countless addresses, so those go by their network. */
+function networkOf(request: Request): string {
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown'
+  return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip
+}
+
+async function answer(request: Request, env: Env, kind: string): Promise<Response> {
+  if (!isKind(kind)) throw new Refusal(404, 'not_found')
+  if (request.method !== 'POST') throw new Refusal(405, 'bad_method')
+  const install = request.headers.get('X-Install') ?? ''
+  if (!/^[0-9a-f-]{36}$/.test(install)) throw new Refusal(400, 'bad_question')
+  if (!(await env.AI_LIMIT.limit({ key: install })).success) throw new Refusal(429, 'slow_down')
+  const length = Number(request.headers.get('Content-Length'))
+  if (!length) throw new Refusal(411, 'no_length')
+  if (length > MAX_QUESTION_BYTES) throw new Refusal(413, 'too_big')
+  const question = prepare(kind, await request.json().catch(() => null))
+  if (!question) throw new Refusal(400, 'bad_question')
+  if (!env.ANTHROPIC_API_KEY) throw new Refusal(503, 'ai_off')
+
+  const spending = env.SPENDING.get(env.SPENDING.idFromName('all'))
+  const budget = Number(env.DAILY_BUDGET_USD)
+  // A budget that can't be read allows nothing, rather than everything.
+  const refused = await spending.take(Number.isFinite(budget) ? budget : 0, [
+    { who: await sha256(`install ${install}`), limit: CHECKS_PER_INSTALL },
+    { who: await sha256(`network ${networkOf(request)}`), limit: CHECKS_PER_NETWORK }
+  ])
+  if (refused) throw new Refusal(429, refused === 'budget' ? 'budget_spent' : 'daily_limit')
+
+  const client = new Anthropic({
+    apiKey: env.ANTHROPIC_API_KEY,
+    baseURL: env.ANTHROPIC_BASE_URL,
+    timeout: 15_000,
+    maxRetries: 1
+  })
+  const result = await ask(client, question).catch(async (error: unknown) => {
+    // Claude may have charged for an answer that never arrived, so assume the most it could be.
+    if (!(error instanceof Anthropic.APIError && error.status)) await spending.spend(LOST_ANSWER_USD)
+    // Never log the question: it has someone's window titles in it.
+    console.error('Claude request failed:', error instanceof Anthropic.APIError ? (error.status ?? error.name) : 'unknown')
+    throw new Refusal(502, 'ai_down')
+  })
+  await spending.spend(result.cost)
+  if (!result.answer) throw new Refusal(422, 'no_answer')
+  return json(result.answer)
 }
 
 async function readInvite(env: Env, id: string): Promise<Invite> {
@@ -180,6 +247,7 @@ async function readClip(env: Env, id: string, batch: string, index: string): Pro
 async function api(request: Request, env: Env, path: string[]): Promise<Response> {
   const [root, id, lines, batch, index, extra] = path
   const { method } = request
+  if (root === 'ai' && id !== undefined && lines === undefined) return answer(request, env, id)
   if (root !== 'invites' || extra !== undefined) throw new Refusal(404, 'not_found')
   if (id === undefined) {
     if (method === 'POST') return createInvite(request, env)

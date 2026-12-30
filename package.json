@@ -16,7 +16,6 @@
     "test": "vitest run --dir src"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/gabarito": "^6.0.0",
     "@mediapipe/tasks-vision": "^1.5.0",
     "get-windows": "^10.0.0",

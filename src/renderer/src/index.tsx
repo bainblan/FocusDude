@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Level, Preferences, SessionState, SettingsView } from '../../shared/types'
 import { Dude, moodOf } from './Dude'
 import { SettingsPage } from './SettingsPage'
 import { warn, silence } from './playback'
+import { drawTrace } from './trace'
 import { explainCamera, Watcher, type Look } from './vision'
 import { WarningsPage } from './WarningsPage'
 import './styles.css'
@@ -46,7 +47,9 @@ function App() {
   const [look, setLook] = useState<Look | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
+  const [aspect, setAspect] = useState(4 / 3)
   const video = useRef<HTMLVideoElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
   const watcher = useRef<Watcher | null>(null)
   const latest = useRef<SettingsView | null>(null)
   latest.current = settings
@@ -70,15 +73,21 @@ function App() {
   if (!settings) return null
 
   const startCamera = async (): Promise<void> => {
-    watcher.current = await Watcher.start(video.current!, settings.strictness, (l) => {
-      setLook(l)
-      api.reportAttention({ attention: l.attention, bookVisible: l.bookVisible })
-    })
+    watcher.current = await Watcher.start(
+      video.current!,
+      settings.strictness,
+      (l) => {
+        setLook(l)
+        api.reportAttention({ attention: l.attention, bookVisible: l.bookVisible })
+      },
+      (trace) => drawTrace(canvas.current!, video.current!, trace)
+    )
   }
 
   const stopCamera = (): void => {
     watcher.current?.stop()
     watcher.current = null
+    canvas.current!.width = 0
     setLook(null)
   }
 
@@ -131,38 +140,63 @@ function App() {
     y: Math.max(-1, Math.min(1, -look.gaze.pitch / 25))
   }
 
+  const cameraOn = starting || (running && !state!.paused)
+  const dude = (
+    <Dude
+      mood={state ? moodOf(state) : 'idle'}
+      timerMs={alerting ? state!.distractedMs : undefined}
+      look={pupils ?? undefined}
+    />
+  )
+
   return (
     <main className={tone}>
-      <video ref={video} muted playsInline hidden={!running || state!.paused || page !== 'home'} aria-label="Your camera" />
-      {page === 'warnings' && <WarningsPage settings={settings} setSettings={setSettings} back={() => setPage('home')} />}
-      {page === 'settings' && (
-        <SettingsPage settings={settings} save={save} setSettings={setSettings} running={running} back={() => setPage('home')} />
-      )}
-      {page === 'home' && (
-        <>
-          <Dude
-            mood={state ? moodOf(state) : 'idle'}
-            timerMs={alerting ? state!.distractedMs : undefined}
-            look={pupils ?? undefined}
+      <div className="stage">
+        <div className="frame" style={{ '--aspect': aspect } as CSSProperties}>
+          <video
+            ref={video}
+            muted
+            playsInline
+            hidden={!cameraOn}
+            aria-label="Your camera"
+            onLoadedMetadata={(e) => setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight)}
           />
-          {running ? (
-            <Live
-              state={state!}
-              look={look}
-              error={error}
-              recalibrate={() => watcher.current?.recalibrate()}
-              togglePause={togglePause}
-              end={end}
-            />
-          ) : (
-            <Setup settings={settings} save={save} summary={summary} starting={starting} error={error} start={start} />
+          <canvas ref={canvas} hidden={!cameraOn} aria-hidden="true" />
+          {!cameraOn && (
+            <div className="camera-off">
+              {dude}
+              <p>{running ? 'The camera is off while you take a break.' : 'The camera turns on when you start.'}</p>
+            </div>
           )}
-          <nav>
-            <button className="quiet" onClick={() => setPage('warnings')}>Warnings</button>
-            <button className="quiet" onClick={() => setPage('settings')}>Settings</button>
-          </nav>
-        </>
-      )}
+        </div>
+      </div>
+      <aside>
+        {page === 'warnings' && <WarningsPage settings={settings} setSettings={setSettings} back={() => setPage('home')} />}
+        {page === 'settings' && (
+          <SettingsPage settings={settings} save={save} running={running} back={() => setPage('home')} />
+        )}
+        {page === 'home' && (
+          <>
+            {cameraOn && dude}
+            {running ? (
+              <Live
+                state={state!}
+                look={look}
+                error={error}
+                recalibrate={() => watcher.current?.recalibrate()}
+                togglePause={togglePause}
+                end={end}
+              />
+            ) : (
+              <Setup settings={settings} save={save} summary={summary} starting={starting} error={error} start={start} />
+            )}
+            <nav>
+              <button className="quiet" onClick={() => setPage('warnings')}>Warnings</button>
+              <button className="quiet" onClick={() => setPage('settings')}>Settings</button>
+            </nav>
+          </>
+        )}
+      </aside>
     </main>
   )
 }
@@ -234,7 +268,7 @@ function Live(props: {
 }) {
   const { state, look } = props
   const headline = state.paused
-    ? 'On a break. The camera is off.'
+    ? 'On a break'
     : look?.calibrating
       ? 'Look at your screen for a moment'
       : state.phase === 'recovering'

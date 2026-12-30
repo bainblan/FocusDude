@@ -2,8 +2,8 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, clipboard, ipcMain, net, protocol, screen, session as electronSession, shell, systemPreferences } from 'electron'
 import type { AttentionReport, Level, Preferences, SessionState, SettingsView } from '../shared/types'
-import { Claude } from './claude'
 import { Friends } from './friends'
+import { Judge } from './judge'
 import { IDLE, Session } from './session'
 import { Store } from './store'
 
@@ -62,9 +62,10 @@ const webPreferences = {
 
 function createWindows(): void {
   main = new BrowserWindow({
-    width: 440, height: 760, minWidth: 380, minHeight: 620,
+    width: 1280, height: 800, minWidth: 820, minHeight: 560, show: false,
     title: 'FocusDude', backgroundColor: '#c9d3f5', autoHideMenuBar: true, webPreferences
   })
+  main.maximize()
   main.on('closed', () => app.quit())
   main.on('focus', collectLines)
   load(main, 'index.html')
@@ -128,7 +129,6 @@ function registerIpc(): void {
 
   ipcMain.handle('settings:get', () => store.view())
   handleChange('settings:save', (patch: Partial<Preferences>) => store.save(patch))
-  handleChange('settings:key', (key: string) => store.setApiKey(key))
   handleChange('warning:speech', (level: Level, text: string) => store.addSpeech(level, text))
   handleChange('warning:clip', (level: Level, name: string, mime: string, bytes: Uint8Array) =>
     store.addClip(level, name, mime, bytes)
@@ -150,7 +150,7 @@ function registerIpc(): void {
     session?.stop()
     store.save({ lastGoals: goals })
     collectLines()
-    session = new Session(goals, store.settings, new Claude(store.apiKey()), {
+    session = new Session(goals, store.settings, new Judge(store.installId), {
       onState: publish,
       onWarn: (level) => main?.webContents.send('warn', level),
       onWantPhoto: () => main?.webContents.send('want-photo')

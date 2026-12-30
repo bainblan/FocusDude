@@ -6,6 +6,9 @@ Type in what you're working on. When you drift, a round timer with a face pops u
 screen and starts talking, and it gets less polite the longer you ignore it. Get back to work and it turns green, then
 goes away.
 
+The main window opens maximized, with your camera in the middle. White lines trace your face, red dots and lines mark its
+features and where your eyes point, and boxes mark any phone or book it spots. The camera is only on during a session.
+
 ## Run it
 
 Needs Node 22 or newer.
@@ -15,8 +18,9 @@ npm install     # also downloads Electron and the vision models
 npm run dev
 ```
 
-Paste a [Claude API key](https://platform.claude.com/settings/keys) into Settings, or set `ANTHROPIC_API_KEY`. Without
-one, webcam tracking still works, but windows are judged by the words in their titles, so expect more false alarms.
+Claude judges whether each window fits your goal, through FocusDude's server, so there's no key to set up. If the server
+can't be reached or the day's AI budget runs out, windows are judged by the words in their titles instead, so expect more
+false alarms.
 
 ## What sets it off
 
@@ -49,12 +53,13 @@ subject, or the whole app if it isn't a browser, until the session ends.
 ## Privacy
 
 - Webcam video is analysed on your computer with MediaPipe. It isn't saved or uploaded.
-- The app name and title of the window you're using, plus your goals, go to Claude to be judged. That can include
-  things like document names and email subjects.
+- The app name and title of the window you're using, and of browsers, players and chat apps in view, go to Claude to be
+  judged, along with your goals. That can include things like document names and email subjects.
+- They pass through FocusDude's server, which doesn't store or log them. It keeps a count of checks for a random ID and
+  a scrambled form of your network address, to share out the AI fairly, and clears old counts the next day it's used.
 - **Photo checks** are off by default. If you turn them on, webcam stills also go to Claude, about one a minute.
 - Lines from friends wait on FocusDude's server until your app collects them, or for 30 days at most. Your friend sees
-  the name you enter when you make the link. Nothing else about you is sent there.
-- Your API key is encrypted with your operating system's secure storage.
+  the name you enter when you make the link. 
 
 ## How it fits together
 
@@ -63,10 +68,11 @@ subject, or the whole app if it isn't a browser, until the session ends.
 | `src/shared/engine.ts` | Decides green, yellow or red, and when to warn |
 | `src/shared/gaze.ts` | Turns face landmarks into looking at the screen, down or away |
 | `src/renderer/src/vision.ts` | Runs the webcam models |
+| `src/renderer/src/trace.ts` | Draws what the models found over the video |
 | `src/main/session.ts` | Watches the active window and runs a session |
-| `src/main/claude.ts` | Prompts and calls to Claude |
+| `src/main/judge.ts` | Asks the server what Claude thinks |
 | `src/main/friends.ts` | Makes invite links and collects friends' lines |
-| `server/` | The recording page and its server, on Cloudflare ([details](server/README.md)) |
+| `server/` | The recording page, and the prompts and calls to Claude, on Cloudflare ([details](server/README.md)) |
 
 `npm test` runs the unit tests and `npm run build` makes a production build. To use a local copy of the
 server, set `FOCUSDUDE_SERVER=http://localhost:8787`.

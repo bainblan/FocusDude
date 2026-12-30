@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { app, safeStorage } from 'electron'
+import { app } from 'electron'
 import type { InviteView, Level, Preferences, Settings, SettingsView, Warning } from '../shared/types'
 
 const LEVELS: Level[] = [1, 2, 3]
@@ -30,7 +30,7 @@ export interface Invite extends InviteView {
   received: string[]
 }
 
-type Saved = Settings & { apiKeyEncrypted?: string; invites?: Invite[] }
+type Saved = Settings & { installId?: string; invites?: Invite[] }
 
 export class Store {
   private file = path.join(app.getPath('userData'), 'settings.json')
@@ -55,30 +55,20 @@ export class Store {
   }
 
   view(): SettingsView {
-    const { apiKeyEncrypted, invites = [], ...settings } = this.data
+    const { installId: _, invites = [], ...settings } = this.data
     return {
       ...settings,
-      hasApiKey: Boolean(apiKeyEncrypted),
       invites: invites.map(({ id, url, expiresAt }) => ({ id, url, expiresAt }))
     }
   }
 
-  apiKey(): string | null {
-    if (!this.data.apiKeyEncrypted) return null
-    try {
-      return safeStorage.decryptString(Buffer.from(this.data.apiKeyEncrypted, 'base64'))
-    } catch {
-      return null
+  /** A random number, so the server can share out AI checks fairly. It says nothing about who this is. */
+  get installId(): string {
+    if (!this.data.installId) {
+      this.data.installId = randomUUID()
+      this.write()
     }
-  }
-
-  setApiKey(key: string): void {
-    const trimmed = key.trim()
-    if (trimmed && !safeStorage.isEncryptionAvailable()) {
-      throw new Error('This computer has no secure storage for the key. Set ANTHROPIC_API_KEY instead.')
-    }
-    this.data.apiKeyEncrypted = trimmed ? safeStorage.encryptString(trimmed).toString('base64') : undefined
-    this.write()
+    return this.data.installId
   }
 
   save(patch: Partial<Preferences>): void {

@@ -12,7 +12,6 @@ function listen<T>(channel: string) {
 const api: Api = {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (patch) => ipcRenderer.invoke('settings:save', patch),
-  setApiKey: (key) => ipcRenderer.invoke('settings:key', key),
   addSpeech: (level, text) => ipcRenderer.invoke('warning:speech', level, text),
   addClip: (level, name, mime, bytes) => ipcRenderer.invoke('warning:clip', level, name, mime, bytes),
   removeWarning: (id) => ipcRenderer.invoke('warning:remove', id),

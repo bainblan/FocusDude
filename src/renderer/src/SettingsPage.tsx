@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { Preferences, SettingsView, Strictness } from '../../shared/types'
 
 const STRICTNESS: { value: Strictness; label: string }[] = [
@@ -7,62 +6,19 @@ const STRICTNESS: { value: Strictness; label: string }[] = [
   { value: 'strict', label: 'Strict: hardly any slack' }
 ]
 
-export function SettingsPage({ settings, save, setSettings, running, back }: {
+export function SettingsPage({ settings, save, running, back }: {
   settings: SettingsView
   save: (p: Partial<Preferences>) => Promise<void>
-  setSettings: (s: SettingsView) => void
   running: boolean
   back: () => void
 }) {
-  const [key, setKey] = useState('')
-  const [error, setError] = useState('')
-
-  const saveKey = async (value: string): Promise<void> => {
-    try {
-      setSettings(await window.focusdude.setApiKey(value))
-      setKey('')
-      setError('')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }
-
   return (
     <section className="page">
       <header>
         <button className="quiet" onClick={back}>Back</button>
         <h1>Settings</h1>
-        {running && <p>Changes to strictness and the API key start with your next session.</p>}
+        {running && <p>Changes to strictness start with your next session.</p>}
       </header>
-
-      <form
-        className="card"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (key.trim()) void saveKey(key)
-        }}
-      >
-        <label htmlFor="key"><h2>Claude API key</h2></label>
-        <p>
-          Claude decides whether a window fits your goal.{' '}
-          <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Get a key</a>
-        </p>
-        <div className="row">
-          <input
-            id="key"
-            type="password"
-            autoComplete="off"
-            value={key}
-            placeholder={settings.hasApiKey ? 'Saved. Paste a new one to replace it' : 'sk-ant-...'}
-            onChange={(e) => setKey(e.target.value)}
-          />
-          <button disabled={!key.trim()}>Save</button>
-        </div>
-        {settings.hasApiKey && (
-          <button type="button" className="quiet" onClick={() => void saveKey('')}>Remove saved key</button>
-        )}
-        {error && <p role="alert">{error}</p>}
-      </form>
 
       <div className="card">
         <label htmlFor="strictness"><h2>Strictness</h2></label>

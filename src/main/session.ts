@@ -2,7 +2,8 @@ import { activeWindow, openWindows, type Result } from 'get-windows'
 import { DistractionEngine } from '../shared/engine'
 import type { AttentionReport, GoalPlan, Level, ReasonKind, SessionState, Settings, Verdict } from '../shared/types'
 import { couldDistract, guessVerdict, isPoppedOut, showing, showsContent, subjectOf, titleParts, topicWords, windowKey, type OpenWindow } from '../shared/windows'
-import { Claude, explainFailure } from './claude'
+import { explainFailure, type Judge } from './judge'
+import { ServerError } from './server'
 
 const TICK_MS = 250
 const WINDOW_POLL_MS = 1_000
@@ -12,7 +13,6 @@ const SETTLE_MS = 1_000
 const UNDECIDED_MS = 5_000
 const BLIND_AFTER_MS = 10_000
 const VIDEO_SITE = /\b(youtube|vimeo|dailymotion)\b/i
-const RETRY_CLAUDE_MS = 30_000
 const ATTENTION_STALE_MS = 3_000
 const PHOTO_ROUTINE_MS = 60_000
 const PHOTO_SUSPICIOUS_MS = 20_000
@@ -83,7 +83,7 @@ export class Session {
   constructor(
     private goals: string,
     private settings: Settings,
-    private claude: Claude,
+    private claude: Judge,
     private hooks: Hooks
   ) {
     this.engine = new DistractionEngine(settings.strictness)
@@ -122,7 +122,7 @@ export class Session {
     if (!this.settings.photoCheck || this.paused || this.photoBusy) return
     this.photoBusy = true
     try {
-      this.photo = { ...(await this.claude.judgePhoto(this.goals, this.plan, jpegBase64)), at: Date.now() }
+      this.photo = { ...(await this.claude.photo(this.goals, this.plan, jpegBase64)), at: Date.now() }
       this.claudeWorked()
     } catch (error) {
       this.claudeFailed(error)
@@ -178,12 +178,15 @@ export class Session {
     if (!w) return
     this.asking = true
     try {
-      const result = await this.claude.judgeWindow(this.goals, this.plan, this.vouchedTitles, w.app, w.title)
+      const result = await this.claude.window(this.goals, this.plan, this.vouchedTitles, w.app, w.title)
       // The user may have allowed the window while Claude was thinking.
       if (!this.judged.has(w.key)) this.judged.set(w.key, result)
       this.claudeWorked()
     } catch (error) {
-      this.claudeFailed(error)
+      // Claude is fine but had no answer for this title, so don't ask about it again.
+      if (error instanceof ServerError && error.code === 'no_answer') {
+        this.judged.set(w.key, { verdict: guessVerdict(w, this.goals, this.vouchedWords), label: w.title })
+      } else this.claudeFailed(error)
     } finally {
       this.asking = false
     }
@@ -230,8 +233,9 @@ export class Session {
 
   private claudeFailed(error: unknown): void {
     console.error('Claude request failed:', error instanceof Error ? error.message : error)
-    this.claudeDownUntil = Date.now() + RETRY_CLAUDE_MS
-    this.notice = explainFailure(error)
+    const { notice, waitMs } = explainFailure(error)
+    this.claudeDownUntil = Date.now() + waitMs
+    this.notice = notice
   }
 
   private tick(): void {

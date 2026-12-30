@@ -1,7 +1,7 @@
 import { z } from 'zod'
+import { request, SERVER, ServerError } from './server'
 import type { Invite, Store } from './store'
 
-const SERVER = process.env['FOCUSDUDE_SERVER'] ?? 'https://focusdude.ssrl-dashboard.workers.dev'
 const MAX_CLIP_BYTES = 1024 * 1024
 const HOUR = 60 * 60 * 1000
 
@@ -19,12 +19,6 @@ const Batches = z.object({
   )
 })
 
-class ServerError extends Error {
-  constructor(readonly status: number) {
-    super(`The FocusDude server answered ${status}`)
-  }
-}
-
 /** Invites friends to record warnings, and collects what they send. */
 export class Friends {
   private collecting: Promise<void> | null = null
@@ -32,7 +26,7 @@ export class Friends {
   constructor(private store: Store, private onChange: () => void) {}
 
   async invite(from: string): Promise<void> {
-    const response = await this.request('POST', `${SERVER}/api/invites`, undefined, JSON.stringify({ from }))
+    const response = await request('POST', `${SERVER}/api/invites`, { body: JSON.stringify({ from }) })
     const { id, key, expiresAt } = Created.parse(await response.json())
     this.store.addInvite({ id, key, expiresAt, url: `${SERVER}/r/${id}`, received: [] })
   }
@@ -66,7 +60,7 @@ export class Friends {
     const lines = `${api(invite)}/lines`
     let listed: Response
     try {
-      listed = await this.request('GET', lines, invite.key)
+      listed = await request('GET', lines, withKey(invite))
     } catch (error) {
       if (!(error instanceof ServerError && error.status === 404)) throw error
       this.store.removeInvite(invite.id)
@@ -78,7 +72,7 @@ export class Friends {
       if (!invite.received.includes(batch.id)) {
         const clips = await Promise.all(
           batch.clips.map(async ({ level, mime }, i) => {
-            const bytes = new Uint8Array(await (await this.request('GET', `${lines}/${batch.id}/${i}`, invite.key)).arrayBuffer())
+            const bytes = new Uint8Array(await (await request('GET', `${lines}/${batch.id}/${i}`, withKey(invite))).arrayBuffer())
             if (bytes.byteLength > MAX_CLIP_BYTES) throw new Error('A line from a friend was too big')
             return { level, mime, bytes }
           })
@@ -86,32 +80,23 @@ export class Friends {
         await this.store.addFriendLines(invite.id, batch.id, batch.name, clips)
         this.onChange()
       }
-      await this.request('DELETE', `${lines}/${batch.id}`, invite.key)
+      await request('DELETE', `${lines}/${batch.id}`, withKey(invite))
     }
     if (expired) await this.remove(invite)
   }
 
   private async remove(invite: Invite): Promise<void> {
     try {
-      await this.request('DELETE', api(invite), invite.key)
+      await request('DELETE', api(invite), withKey(invite))
     } catch (error) {
       if (!(error instanceof ServerError && error.status === 404)) throw error
     }
     this.store.removeInvite(invite.id)
     this.onChange()
   }
-
-  private async request(method: string, url: string, key?: string, body?: string): Promise<Response> {
-    const response = await fetch(url, {
-      method,
-      body,
-      headers: key ? { Authorization: `Bearer ${key}` } : {},
-      signal: AbortSignal.timeout(20_000)
-    })
-    if (!response.ok) throw new ServerError(response.status)
-    return response
-  }
 }
 
 /** Uses the address the invite was made with, so old links survive a move to a new one. */
 const api = (invite: Invite): string => `${new URL(invite.url).origin}/api/invites/${invite.id}`
+
+const withKey = (invite: Invite) => ({ headers: { Authorization: `Bearer ${invite.key}` } })

@@ -41,7 +41,6 @@ export interface InviteView {
 }
 
 export interface SettingsView extends Settings {
-  hasApiKey: boolean
   invites: InviteView[]
 }
 
@@ -76,7 +75,6 @@ export interface SessionState {
 export interface Api {
   getSettings(): Promise<SettingsView>
   saveSettings(patch: Partial<Preferences>): Promise<SettingsView>
-  setApiKey(key: string): Promise<SettingsView>
   addSpeech(level: Level, text: string): Promise<SettingsView>
   addClip(level: Level, name: string, mime: string, bytes: Uint8Array): Promise<SettingsView>
   removeWarning(id: string): Promise<SettingsView>
