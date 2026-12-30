@@ -50,7 +50,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 button.primary, button.recording { background: var(--ink); color: var(--paper); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
 
-.level { border-radius: 16px; padding: 18px; display: grid; grid-template-columns: 68px 1fr; gap: 14px; align-items: center; }
+.level { border-radius: 16px; padding: 18px; display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 14px; align-items: center; }
+/* Safari stretches an SVG with no set size across the whole card, under the text. */
+.level .face { width: 60px; height: 60px; }
 .level > :nth-child(n + 3) { grid-column: 1 / -1; }
 .level-1 { background: var(--green); }
 .level-2 { background: var(--yellow); }

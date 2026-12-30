@@ -9,9 +9,9 @@ const FACES = {
 }
 
 const LEVELS = [
-  { level: 1, name: 'Nudge', face: 'idle', when: 'They just got distracted.', idea: 'Try: “Hey. That doesn’t look like your essay.”' },
-  { level: 2, name: 'Annoyed', face: 'suspicious', when: 'They’re still distracted.', idea: 'Try: “I’m not mad. I’m disappointed.”' },
-  { level: 3, name: 'Furious', face: 'furious', when: 'They’ve ignored you twice.', idea: 'Try: “PUT. THE PHONE. DOWN.”' }
+  { level: 1, name: 'Nudge', face: 'idle', when: 'They just got distracted.', idea: 'Ex: “Hey. That doesn’t look like your essay.”' },
+  { level: 2, name: 'Annoyed', face: 'suspicious', when: 'They’re still distracted.', idea: 'Ex: “I’m not mad. I’m disappointed.”' },
+  { level: 3, name: 'Furious', face: 'furious', when: 'They’ve ignored you twice.', idea: 'Ex: “PUT. THE PHONE. DOWN.”' }
 ]
 
 const $ = (selector, root = document) => root.querySelector(selector)
