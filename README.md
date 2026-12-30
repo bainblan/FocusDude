@@ -62,12 +62,24 @@ subject, or the whole app if it isn't a browser, until the session ends.
   a scrambled form of your network address, to share out the AI fairly, and clears old counts the next day it's used.
 - **Photo checks** are off by default. If you turn them on, webcam stills also go to Claude, about one a minute.
 - Lines from friends wait on FocusDude's server until your app collects them, or for 30 days at most. Your friend sees
-  the name you enter when you make the link. 
+  the name you enter when you make the link.
+- The installed app asks GitHub whether there's a new version.
 
 ## Make the Windows installer
 
 `npm run installer` puts `FocusDude-Setup-<version>.exe` in `dist/`. It isn't signed, so Windows warns people before they
 run it: **More info**, then **Run anyway**.
+
+Installed copies look for a newer version on this repo's Releases page when they open and every 4 hours. They download it
+in the background and install it when the app closes. To release one, raise the version, build, and attach all three files:
+
+```bash
+npm version patch
+npm run installer
+gh release create v0.1.2 dist/FocusDude-Setup-0.1.2.exe dist/FocusDude-Setup-0.1.2.exe.blockmap dist/latest.yml
+```
+
+Drafts and pre-releases are ignored.
 
 ## How it fits together
 
@@ -79,6 +91,7 @@ run it: **More info**, then **Run anyway**.
 | `src/renderer/src/trace.ts` | Draws what the models found over the video |
 | `src/main/session.ts` | Watches the active window and runs a session |
 | `src/main/judge.ts` | Asks the server what Claude thinks |
+| `src/main/updates.ts` | Keeps the installed app up to date |
 | `src/main/friends.ts` | Makes invite links and collects friends' lines |
 | `server/` | The recording page, and the prompts and calls to Claude, on Cloudflare ([details](server/README.md)) |
 

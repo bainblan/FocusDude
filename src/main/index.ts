@@ -6,6 +6,7 @@ import { Friends } from './friends'
 import { Judge } from './judge'
 import { IDLE, Session } from './session'
 import { Store } from './store'
+import { keepUpdated } from './updates'
 
 const here = import.meta.dirname
 const rendererDir = path.join(here, '../renderer')
@@ -184,5 +185,6 @@ if (!app.requestSingleInstanceLock()) {
     }
     createWindows()
     collectLines()
+    keepUpdated()
   })
 }

@@ -10,5 +10,9 @@ npmRebuild: false
 electronLanguages: [en-US]
 win:
   target: nsis
+publish:
+  provider: github
+  owner: bainblan
+  repo: FocusDude
 nsis:
   artifactName: FocusDude-Setup-${version}.${ext}
