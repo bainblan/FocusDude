@@ -5,7 +5,7 @@ import { Dude, moodOf } from './Dude'
 import { SettingsPage } from './SettingsPage'
 import { warn, silence } from './playback'
 import { drawTrace } from './trace'
-import { explainCamera, Watcher, type Look } from './vision'
+import { explainCamera, openCamera, Watcher, type Look } from './vision'
 import { WarningsPage } from './WarningsPage'
 import './styles.css'
 
@@ -47,9 +47,11 @@ function App() {
   const [look, setLook] = useState<Look | null>(null)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState('')
+  const [cameraOn, setCameraOn] = useState(false)
   const [aspect, setAspect] = useState(4 / 3)
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const camera = useRef<Promise<MediaStream> | null>(null)
   const watcher = useRef<Watcher | null>(null)
   const latest = useRef<SettingsView | null>(null)
   latest.current = settings
@@ -70,11 +72,44 @@ function App() {
 
   const save = useCallback(async (patch: Partial<Preferences>) => setSettings(await api.saveSettings(patch)), [])
 
+  /** Turns the camera on, or hands back the one that's already on. */
+  const startCamera = useCallback((): Promise<MediaStream> => {
+    if (camera.current) return camera.current
+    const opening = openCamera(video.current!)
+    camera.current = opening
+    opening.then(
+      (stream) => {
+        if (camera.current !== opening) return
+        setCameraOn(true)
+        // Fires when the camera is unplugged, not when the app turns it off.
+        stream.getVideoTracks()[0].addEventListener('ended', () => {
+          if (camera.current !== opening) return
+          camera.current = null
+          setCameraOn(false)
+          setError('The camera disconnected. Plug it back in, then start again or take a break and come back.')
+        })
+      },
+      () => {
+        if (camera.current === opening) camera.current = null
+      }
+    )
+    return opening
+  }, [])
+
+  const preview = useCallback(() => void startCamera().catch((e) => setError(explainCamera(e))), [startCamera])
+
+  const ready = settings !== null
+  useEffect(() => {
+    if (ready) preview()
+  }, [ready, preview])
+
   if (!settings) return null
 
-  const startCamera = async (): Promise<void> => {
+  const startWatching = async (): Promise<void> => {
+    const stream = await startCamera()
     watcher.current = await Watcher.start(
       video.current!,
+      stream,
       settings.strictness,
       (l) => {
         setLook(l)
@@ -84,11 +119,17 @@ function App() {
     )
   }
 
-  const stopCamera = (): void => {
+  const stopWatching = (): void => {
     watcher.current?.stop()
     watcher.current = null
     canvas.current!.width = 0
     setLook(null)
+  }
+
+  const stopCamera = (): void => {
+    void camera.current?.then((stream) => stream.getTracks().forEach((t) => t.stop()), () => {})
+    camera.current = null
+    setCameraOn(false)
   }
 
   const start = async (goals: string): Promise<void> => {
@@ -96,11 +137,11 @@ function App() {
     setSummary(null)
     setStarting(true)
     try {
-      await startCamera()
+      await startWatching()
       await api.start(goals)
       setSettings(await api.getSettings())
     } catch (e) {
-      stopCamera()
+      stopWatching()
       setError(explainCamera(e))
     } finally {
       setStarting(false)
@@ -110,21 +151,25 @@ function App() {
   const end = async (): Promise<void> => {
     setSummary(state)
     silence()
-    stopCamera()
+    setError('')
+    stopWatching()
     await api.stop()
+    // A break turns the camera off, so it may need to come back on.
+    preview()
   }
 
   // Pausing turns the camera off for real, not just the warnings.
   const togglePause = async (): Promise<void> => {
     if (!state?.paused) {
       silence()
+      stopWatching()
       stopCamera()
       await api.setPaused(true)
       return
     }
     setError('')
     try {
-      await startCamera()
+      await startWatching()
       await api.setPaused(false)
     } catch (e) {
       setError(explainCamera(e))
@@ -140,7 +185,6 @@ function App() {
     y: Math.max(-1, Math.min(1, -look.gaze.pitch / 25))
   }
 
-  const cameraOn = starting || (running && !state!.paused)
   const dude = (
     <Dude
       mood={state ? moodOf(state) : 'idle'}
@@ -165,8 +209,11 @@ function App() {
           {!cameraOn && (
             <div className="camera-off">
               {dude}
-              <p>{running ? 'The camera is off while you take a break.' : 'The camera turns on when you start.'}</p>
+              <p>{state?.paused ? 'The camera is off while you take a break.' : error ? 'The camera is off.' : 'Turning the camera on'}</p>
             </div>
+          )}
+          {cameraOn && !running && (
+            <p className="preview">{starting ? 'Waking up' : "Just a preview. I'm not watching until you start."}</p>
           )}
         </div>
       </div>
