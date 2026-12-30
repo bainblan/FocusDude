@@ -44,6 +44,8 @@ main.red { background: var(--red); }
 .camera-off { height: 100%; display: grid; place-content: center; justify-items: center; gap: 20px; color: var(--paper); font-size: 18px; }
 .camera-off .dude { width: min(38cqw, 38cqh); }
 
+.preview { position: absolute; bottom: 16px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 10px; background: var(--paper); font-weight: 600; }
+
 /* Everything else sits beside it. */
 aside { position: relative; min-width: 0; padding: 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; }
 aside > .dude { width: 150px; align-self: center; }

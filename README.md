@@ -7,7 +7,8 @@ screen and plays lines recorded by you or your friends, which get angrier the lo
 it turns green, then goes away.
 
 The main window opens maximized, with your camera in the middle. White lines trace your face, red dots and lines mark its
-features and where your eyes point, and boxes mark any phone or book it spots. The camera is only on during a session.
+features and where your eyes point, and boxes mark any phone or book it spots. The camera
+comes on as a preview when you open the app, but nothing is analysed until you start a session. Breaks turn it off.
 
 ## Run it
 
@@ -53,7 +54,8 @@ subject, or the whole app if it isn't a browser, until the session ends.
 
 ## Privacy
 
-- Webcam video is analysed on your computer with MediaPipe. It isn't saved or uploaded.
+- The camera is on while the app is open, except on breaks. Its video is only analysed during a session, on your computer
+  with MediaPipe. It isn't saved or uploaded.
 - The app name and title of the window you're using, and of browsers, players and chat apps in view, go to Claude to be
   judged, along with your goals. That can include things like document names and email subjects.
 - They pass through FocusDude's server, which doesn't store or log them. It keeps a count of checks for a random ID and

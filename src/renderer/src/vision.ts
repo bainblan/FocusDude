@@ -18,6 +18,19 @@ export interface Look extends AttentionReport {
   calibrating: boolean
 }
 
+/** Only shows the picture. Nothing is analysed until a Watcher starts. */
+export async function openCamera(video: HTMLVideoElement): Promise<MediaStream> {
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 960, frameRate: 15 } })
+  try {
+    video.srcObject = stream
+    await video.play()
+    return stream
+  } catch (error) {
+    stream.getTracks().forEach((t) => t.stop())
+    throw error
+  }
+}
+
 /** Watches the webcam. Everything here runs on this computer. */
 export class Watcher {
   private timer = 0
@@ -44,22 +57,20 @@ export class Watcher {
 
   static async start(
     video: HTMLVideoElement,
+    stream: MediaStream,
     strictness: Strictness,
     onLook: (look: Look) => void,
     onTrace: (trace: Trace) => void
   ): Promise<Watcher> {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 960, frameRate: 15 } })
+    const url = (file: string): string => new URL(`vision/${file}`, document.baseURI).href
+    const wasm = await FilesetResolver.forVisionTasks(url('wasm'))
+    const faces = await FaceLandmarker.createFromOptions(wasm, {
+      baseOptions: { modelAssetPath: url('face_landmarker.task') },
+      runningMode: 'VIDEO',
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true
+    })
     try {
-      video.srcObject = stream
-      await video.play()
-      const url = (file: string): string => new URL(`vision/${file}`, document.baseURI).href
-      const wasm = await FilesetResolver.forVisionTasks(url('wasm'))
-      const faces = await FaceLandmarker.createFromOptions(wasm, {
-        baseOptions: { modelAssetPath: url('face_landmarker.task') },
-        runningMode: 'VIDEO',
-        outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true
-      })
       const objects = await ObjectDetector.createFromOptions(wasm, {
         baseOptions: { modelAssetPath: url('efficientdet_lite0.tflite') },
         runningMode: 'VIDEO',
@@ -68,7 +79,7 @@ export class Watcher {
       })
       return new Watcher(video, stream, faces, objects, strictness, onLook, onTrace)
     } catch (error) {
-      stream.getTracks().forEach((t) => t.stop())
+      faces.close()
       throw error
     }
   }
@@ -86,10 +97,9 @@ export class Watcher {
     return canvas.toDataURL('image/jpeg', 0.8).split(',')[1]
   }
 
+  /** Leaves the camera on. */
   stop(): void {
     clearInterval(this.timer)
-    this.stream.getTracks().forEach((t) => t.stop())
-    this.video.srcObject = null
     this.faces.close()
     this.objects.close()
   }
