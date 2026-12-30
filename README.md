@@ -71,12 +71,14 @@ subject, or the whole app if it isn't a browser, until the session ends.
 run it: **More info**, then **Run anyway**.
 
 Installed copies look for a newer version on this repo's Releases page when they open and every 4 hours. They download it
-in the background and install it when the app closes. To release one, raise the version, build, and attach all three files:
+in the background and install it when the app closes. To release one, raise the version, build, and attach these
+four files. The website's download button uses the copy without a version in its name:
 
 ```bash
 npm version patch
 npm run installer
-gh release create v0.1.2 dist/FocusDude-Setup-0.1.2.exe dist/FocusDude-Setup-0.1.2.exe.blockmap dist/latest.yml
+cp dist/FocusDude-Setup-0.1.2.exe dist/FocusDude-Setup.exe
+gh release create v0.1.2 dist/FocusDude-Setup.exe dist/FocusDude-Setup-0.1.2.exe dist/FocusDude-Setup-0.1.2.exe.blockmap dist/latest.yml
 ```
 
 Drafts and pre-releases are ignored.
