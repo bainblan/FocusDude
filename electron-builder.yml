@@ -10,7 +10,7 @@ npmRebuild: false
 electronLanguages: [en-US]
 mac:
   # Macs only use get-windows' `main` program. These add-ons are for Windows, and stop the two chips' versions being combined.
-  files: ['!node_modules/get-windows/lib/binding/**']
+  files: ['!node_modules/get-windows/lib/binding/**', '!node_modules/get-windows/build*/**']
   # One download for both Intel and Apple chips.
   target:
     - target: dmg
