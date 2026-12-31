@@ -28,7 +28,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      matrix: { os: [macos-15, macos-15-intel] }
+      matrix: { os: [macos-14, macos-15, macos-26, macos-15-intel] }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -72,8 +72,8 @@ jobs:
           npm install --no-save --no-package-lock --ignore-scripts --prefix /tmp/old get-windows@10.0.0
           /tmp/old/node_modules/get-windows/main --no-accessibility-permission > /tmp/old/out.txt 2>&1 & pid=$!
           sleep 4
-          sample $pid 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -45
-          kill -9 $pid; cat /tmp/old/out.txt
+          if kill -0 $pid; then echo STUCK; sample $pid 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -45; kill -9 $pid; else echo FINISHED; fi
+          head -c 600 /tmp/old/out.txt
       - name: Show what macOS said about the camera
         if: failure()
         run: log show --last 10m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "Camera"' | tail -60

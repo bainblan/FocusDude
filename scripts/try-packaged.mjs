@@ -65,11 +65,18 @@ async function open() {
   return { app, running, main }
 }
 
+/** Runs a Mac command that might never finish. */
+function run(cmd, ...args) {
+  const started = Date.now()
+  const { error } = spawnSync(cmd, args, { stdio: 'ignore', timeout: 20_000, killSignal: 'SIGKILL' })
+  if (error || Date.now() - started > 5_000) console.log('slow command:', cmd, args.slice(0, 2).join(' '), Date.now() - started, 'ms', error?.code ?? '')
+}
+
 /** Puts another app in front and checks FocusDude notices which document it has open. */
 async function readsTitles() {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'doc-')), 'JoJo Siwa dances.txt')
   writeFileSync(file, 'hello')
-  spawnSync('open', ['-a', 'TextEdit', file])
+  run('open', '-a', 'TextEdit', file)
   const saw = await main
     .waitForFunction(() => JSON.stringify([window.latest?.window, window.latest?.reason]).includes('JoJo Siwa'), null, { timeout: 25_000 })
     .then(() => true, () => false)
@@ -86,15 +93,15 @@ async function readsTitles() {
 /** Opens a web page that has nothing to do with the goal, in each browser GitHub's Macs have. */
 async function catchesPages() {
   const page = path.join(mkdtempSync(path.join(tmpdir(), 'page-')), 'page.html')
-  writeFileSync(page, '<title>Karate chopping compilation - YouTube</title>hello')
+  writeFileSync(page, '<!doctype html><html><head><meta charset="utf-8"><title>Karate chopping compilation - YouTube</title></head><body>hello</body></html>')
   const extra = ['--args', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${mkdtempSync(path.join(tmpdir(), 'chrome-'))}`]
   for (const [browser, ...more] of [['Safari'], ['Google Chrome', ...extra]]) {
-    spawnSync('open', ['-a', browser, page, ...more])
+    run('open', '-a', browser, page, ...more)
     const caught = await main
-      .waitForFunction((b) => window.latest?.reason?.kind === 'screen' && window.latest.window?.app === b, browser, { timeout: 30_000 })
+      .waitForFunction((b) => window.latest?.reason?.kind === 'screen' && window.latest.window?.app === b && window.latest.window.title.includes('Karate'), browser, { timeout: 30_000 })
       .then(() => true, () => false)
     check(`catches an unrelated page in ${browser}`, caught, JSON.stringify(await main.evaluate(() => [window.latest.phase, window.latest.window, window.latest.reason])))
-    spawnSync('pkill', ['-x', browser])
+    run('pkill', '-x', browser)
     await main.waitForTimeout(1_500)
   }
 }
