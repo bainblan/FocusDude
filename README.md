@@ -93,6 +93,7 @@ Drafts and pre-releases are ignored.
 | `src/renderer/src/vision.ts` | Runs the webcam models |
 | `src/renderer/src/trace.ts` | Draws what the models found over the video |
 | `src/main/session.ts` | Watches the active window and runs a session |
+| `src/main/openWindows.ts` | Reads the titles of open windows, with `mac/windows.swift` on a Mac |
 | `src/main/judge.ts` | Asks the server what Claude thinks |
 | `src/main/updates.ts` | Keeps the installed app up to date |
 | `src/main/friends.ts` | Makes invite links and collects friends' lines |

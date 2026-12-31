@@ -96,7 +96,6 @@ export function couldDistract({ app, title }: OpenWindow): boolean {
 export function titleParts(app: string, title: string): string[] {
   const parts = title
     .replace(/^\(\d+\+?\)\s*/, '')
-    .replace(/ \([\w.-]+\)$/, '') // The address, on macOS
     .replace(/ and \d+ more pages?(?= - )/, '') // Edge
     .split(/\s+[-–—|·•/]\s+|:\s+/)
     .map((p) => p.trim())

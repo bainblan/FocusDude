@@ -1,8 +1,8 @@
-import { activeWindow, openWindows, type Result } from 'get-windows'
 import { DistractionEngine } from '../shared/engine'
 import type { AttentionReport, GoalPlan, Level, ReasonKind, SessionState, Settings, Verdict } from '../shared/types'
 import { couldDistract, guessVerdict, isPoppedOut, settleVerdict, showing, showsContent, subjectOf, titleParts, topicWords, windowKey, type OpenWindow } from '../shared/windows'
 import { explainFailure, type Judge } from './judge'
+import { readWindows, type WindowInfo } from './openWindows'
 import { needsScreenAccess } from './screenAccess'
 import { ServerError } from './server'
 
@@ -25,9 +25,6 @@ const LABELS: Record<Exclude<ReasonKind, 'screen' | 'stalling' | 'photo'>, strin
   away: 'Looking away',
   absent: 'Gone missing'
 }
-
-/** Reading web addresses on a Mac needs two more permissions, and the titles are enough. */
-const TITLES_ONLY = { accessibilityPermission: false, screenRecordingPermission: true }
 
 export const IDLE: SessionState = {
   running: false, paused: false, phase: 'focused', distractedMs: 0, reason: null, window: null,
@@ -66,6 +63,7 @@ export class Session {
   /** The active window first, then others in view that could distract. */
   private watched: Watched[] = []
   private ownWindowActive = false
+  private reading = false
   private sawWindowAt = Date.now()
   /** Whole apps the user said are for work. */
   private allowedApps = new Set<string>()
@@ -145,12 +143,11 @@ export class Session {
   }
 
   private async pollWindow(): Promise<void> {
-    // Asking macOS without permission would bring its prompt up every second.
-    if (this.paused || needsScreenAccess()) return
-    const [active, open] = await Promise.all([
-      activeWindow(TITLES_ONLY).catch(() => undefined),
-      openWindows(TITLES_ONLY).catch((): Result[] => [])
-    ])
+    // Without permission macOS leaves the titles out, which would make every page look the same.
+    if (this.paused || this.reading || needsScreenAccess()) return
+    this.reading = true
+    const { active, open } = await readWindows()
+    this.reading = false
     if (this.stopped) return
     const now = Date.now()
     if (active) this.sawWindowAt = now
@@ -313,16 +310,6 @@ export class Session {
   }
 }
 
-function describe(w: Result): OpenWindow {
-  // On macOS the site address is available too.
-  const title = 'url' in w && w.url ? `${w.title} (${hostOf(w.url)})` : w.title
-  return { app: w.owner.name, title, path: w.owner.path }
-}
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname
-  } catch {
-    return ''
-  }
+function describe(w: WindowInfo): OpenWindow {
+  return { app: w.owner.name, title: w.title, path: w.owner.path }
 }

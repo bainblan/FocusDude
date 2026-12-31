@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --dir src",
     "installer": "npm run build && electron-builder --win --x64 --publish never",
-    "installer:mac": "npm run build && electron-builder --mac --publish never"
+    "installer:mac": "npm run build && sh mac/build.sh && electron-builder --mac --publish never"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

@@ -62,8 +62,18 @@ jobs:
           killall tccd || true
       - name: Work through a session
         if: ${{ !cancelled() }}
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude
+      - name: See where the old window reader gets stuck
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts --prefix /tmp/old get-windows@10.0.0
+          /tmp/old/node_modules/get-windows/main --no-accessibility-permission > /tmp/old/out.txt 2>&1 & pid=$!
+          sleep 4
+          sample $pid 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -45
+          kill -9 $pid; cat /tmp/old/out.txt
       - name: Show what macOS said about the camera
         if: failure()
         run: log show --last 10m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "Camera"' | tail -60

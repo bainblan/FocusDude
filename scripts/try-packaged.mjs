@@ -75,11 +75,27 @@ async function readsTitles() {
     .then(() => true, () => false)
   check('reads window titles', saw, JSON.stringify(await main.evaluate(() => [window.latest.window, window.latest.reason, window.latest.notice])))
   if (!saw) {
-    const helper = path.join(process.argv[2], '../../Resources/app.asar.unpacked/node_modules/get-windows/main')
-    for (const [cmd, ...args] of [['ls', '-l', helper], ['codesign', '-dv', helper], [helper, '--no-accessibility-permission'], [helper, '--no-accessibility-permission', '--open-windows-list']]) {
+    const helper = path.join(process.argv[2], '../../Resources/windows')
+    for (const [cmd, ...args] of [['ls', '-l', helper], ['codesign', '-dv', helper], [helper]]) {
       const { status, signal, stdout, stderr, error } = spawnSync(cmd, args, { encoding: 'utf8', timeout: 10_000 })
       console.log('helper', args.at(-1), JSON.stringify({ status, signal, out: stdout?.slice(0, 700), err: stderr?.slice(0, 500), error: error?.message }))
     }
+  }
+}
+
+/** Opens a web page that has nothing to do with the goal, in each browser GitHub's Macs have. */
+async function catchesPages() {
+  const page = path.join(mkdtempSync(path.join(tmpdir(), 'page-')), 'page.html')
+  writeFileSync(page, '<title>Karate chopping compilation - YouTube</title>hello')
+  const extra = ['--args', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${mkdtempSync(path.join(tmpdir(), 'chrome-'))}`]
+  for (const [browser, ...more] of [['Safari'], ['Google Chrome', ...extra]]) {
+    spawnSync('open', ['-a', browser, page, ...more])
+    const caught = await main
+      .waitForFunction((b) => window.latest?.reason?.kind === 'screen' && window.latest.window?.app === b, browser, { timeout: 30_000 })
+      .then(() => true, () => false)
+    check(`catches an unrelated page in ${browser}`, caught, JSON.stringify(await main.evaluate(() => [window.latest.phase, window.latest.window, window.latest.reason])))
+    spawnSync('pkill', ['-x', browser])
+    await main.waitForTimeout(1_500)
   }
 }
 
@@ -154,7 +170,10 @@ try {
   console.log('state', JSON.stringify(await main.evaluate(() => window.latest)))
   await main.screenshot({ path: path.join(import.meta.dirname, 'session.png') })
   check('no page errors', !tracks || !pageErrors.length, pageErrors.length ? `${pageErrors.length}, first: ${pageErrors[0]}` : '')
-  if (isMac) await readsTitles()
+  if (isMac) {
+    await readsTitles()
+    await catchesPages()
+  }
   const sentAt = Date.now()
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('index'))
