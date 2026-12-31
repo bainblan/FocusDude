@@ -5,38 +5,54 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _electron } from 'playwright-core'
 
+const firstOpen = process.argv[3] === '--first-open'
+if (firstOpen && process.platform !== 'darwin') throw new Error('--first-open is only for Macs. Elsewhere it would turn on the real camera.')
 const profile = mkdtempSync(path.join(tmpdir(), 'focusdude-'))
 writeFileSync(path.join(profile, 'settings.json'), '{"volume":0}')
 const app = await _electron.launch({
   executablePath: process.argv[2],
-  // Not --use-fake-ui-for-media-stream: with it, the app believes macOS has already allowed the camera.
-  args: [`--user-data-dir=${profile}`, '--use-fake-device-for-media-stream'],
+  args: [
+    `--user-data-dir=${profile}`,
+    // The pretend camera also makes the app believe macOS has allowed it, so a first open goes without.
+    ...(firstOpen ? [] : ['--use-fake-device-for-media-stream']),
+    // GitHub's Macs have no graphics chip, which the face tracking needs.
+    ...(process.platform === 'darwin' || process.env.SOFTWARE_GRAPHICS ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : [])
+  ],
   // Goes nowhere, so a test never spends the AI budget.
   env: { ...process.env, FOCUSDUDE_SERVER: 'http://127.0.0.1:9' }
 })
+// Asked for now, because it can't be once the app has quit.
+const running = app.process()
 let failed = false
 const check = (name, ok, detail = '') => {
   failed ||= !ok
   console.log(ok ? 'PASS' : 'FAIL', name, detail)
 }
 try {
-  app.process().stderr.on('data', (text) => console.log('app:', String(text).trim().slice(0, 300)))
+  const seen = new Set()
+  running.stderr.on('data', (text) => {
+    // Many repeat several times a second, differing only in numbers.
+    const kind = String(text).replace(/\d+/g, '').slice(0, 120)
+    if (!seen.has(kind)) console.log('app:', String(text).trim().slice(0, 300))
+    seen.add(kind)
+  })
   const deadline = Date.now() + 60_000
   let main
   while (!(main = app.windows().find((p) => p.url().includes('index.html')))) {
     if (Date.now() > deadline) throw new Error('The window never opened')
     await new Promise((r) => setTimeout(r, 100))
   }
-  main.on('pageerror', (error) => console.log('page error:', error.message))
+  const pageErrors = []
+  main.on('pageerror', (error) => pageErrors.push(error.message))
   await main.waitForSelector('#goals')
   const { needsScreenAccess, cameraAllowed } = await main.evaluate(() => window.focusdude.getSettings())
   check('screen access card matches', (await main.getByText('Let FocusDude see your window titles').count()) === Number(needsScreenAccess), `needed: ${needsScreenAccess}`)
-  if (process.argv[3] === '--first-open') {
+  if (firstOpen) {
     await main.waitForTimeout(3_000)
     await main.screenshot({ path: path.join(import.meta.dirname, 'first-open.png') })
-    check('camera waits to be allowed', (await main.locator('.preview').count()) === Number(cameraAllowed), `allowed: ${cameraAllowed}`)
+    check('camera waits to be allowed', !cameraAllowed && (await main.getByText('The camera comes on when you press').isVisible()), `allowed: ${cameraAllowed}`)
     process.exitCode = failed ? 1 : 0
-    app.process().kill()
+    running.kill()
     process.exit()
   }
   check('camera is allowed', cameraAllowed)
@@ -56,7 +72,8 @@ try {
   check('timer pops up', popup.visible, JSON.stringify(popup))
   console.log('state', JSON.stringify(await main.evaluate(() => window.latest)))
   await main.screenshot({ path: path.join(import.meta.dirname, 'session.png') })
-  const quit = new Promise((resolve) => app.process().once('exit', () => resolve(true)))
+  check('no page errors', !pageErrors.length, pageErrors.length ? `${pageErrors.length}, first: ${pageErrors[0]}` : '')
+  const quit = new Promise((resolve) => running.once('exit', () => resolve(true)))
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('index'))
     setTimeout(() => w.close(), 50)
@@ -64,7 +81,11 @@ try {
   check('quits when closed during a session', await Promise.race([quit, new Promise((r) => setTimeout(r, 8_000, false))]))
 } catch (error) {
   check('no errors', false, error.message)
+  // Says whether the camera dropped out, which leaves the timer with nothing to go on.
+  const page = app.windows().find((p) => p.url().includes('index.html'))
+  const why = () => ({ state: window.latest, camera: document.querySelector('video')?.srcObject?.active, page: document.body.innerText.slice(0, 400) })
+  console.log(JSON.stringify(await page?.evaluate(why).catch(() => 'page gone')))
 } finally {
-  app.process().kill()
+  running.kill()
 }
 process.exit(failed ? 1 : 0)
