@@ -1,10 +1,10 @@
 // Opens a packaged copy of the app with a pretend camera and starts a session. Needs playwright-core installed beside it.
 // With --first-open it stops before the session, to check the window opens before macOS has been asked for the camera.
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { _electron } from 'playwright-core'
+import { _electron, chromium } from 'playwright-core'
 
 const firstOpen = process.argv[3] === '--first-open'
 if (firstOpen && process.platform !== 'darwin') throw new Error('--first-open is only for Macs. Elsewhere it would turn on the real camera.')
@@ -18,24 +18,31 @@ const close = (running) => {
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(running.pid), '/t', '/f'])
   else running.kill('SIGKILL')
 }
-/** Face tracking needs WebGL. GitHub's Intel Macs have no graphics chip, so there it has to be done in software. */
-const SOFTWARE = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-const GRAPHICS = [[], SOFTWARE, [...SOFTWARE, '--disable-gpu-sandbox'], [...SOFTWARE, '--in-process-gpu', '--no-sandbox']]
-
-async function open(graphics) {
+const isMac = process.platform === 'darwin'
+/** Settings that never spend the AI budget, make a sound, or touch the real camera. */
+function safe(...more) {
   const profile = mkdtempSync(path.join(tmpdir(), 'focusdude-'))
   writeFileSync(path.join(profile, 'settings.json'), '{"volume":0}')
-  const app = await _electron.launch({
-    executablePath: process.argv[2],
-    args: [
-      `--user-data-dir=${profile}`,
-      // The pretend camera also makes the app believe macOS has allowed it, so a first open goes without.
-      ...(firstOpen ? [] : ['--use-fake-device-for-media-stream']),
-      ...graphics
-    ],
-    // Goes nowhere, so a test never spends the AI budget.
+  // The pretend camera also makes the app believe macOS has allowed it, so a first open goes without.
+  return {
+    args: [`--user-data-dir=${profile}`, ...(firstOpen ? [] : ['--use-fake-device-for-media-stream']), ...more],
     env: { ...process.env, FOCUSDUDE_SERVER: 'http://127.0.0.1:9' }
-  })
+  }
+}
+/** Waits for the app to go away. If it's slow on a Mac, also prints what it's busy with. */
+async function goesAway(running, sentAt = Date.now()) {
+  const gone = new Promise((resolve) => (running.exitCode ?? running.signalCode) === null ? running.once('exit', () => resolve(true)) : resolve(true))
+  const within = (ms) => Promise.race([gone, new Promise((r) => setTimeout(r, ms, false))])
+  if (!(await within(8_000)) && isMac) {
+    const { stdout } = spawnSync('sample', [String(running.pid), '2'], { encoding: 'utf8' })
+    console.log('busy with:\n' + String(stdout).split('\n').filter((l) => /^ {4}/.test(l)).slice(0, 45).join('\n'))
+  }
+  const ok = await within(20_000)
+  return { ok: ok && Date.now() - sentAt < 8_000, detail: ok ? `after ${Date.now() - sentAt} ms` : 'never' }
+}
+
+async function open() {
+  const app = await _electron.launch({ executablePath: process.argv[2], ...safe() })
   const seen = new Set()
   // Asked for now, because it can't be once the app has quit.
   const running = app.process()
@@ -58,16 +65,61 @@ async function open(graphics) {
   return { app, running, main }
 }
 
-let app, running, main
-let tracks = false
-try {
-  for (const graphics of firstOpen ? [[]] : GRAPHICS) {
-    if (running) close(running)
-    ;({ app, running, main } = await open(graphics))
-    tracks = await main.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))
-    console.log('graphics', graphics.join(' ') || 'normal', tracks ? 'work' : "don't work")
-    if (tracks) break
+/** Puts another app in front and checks FocusDude notices which document it has open. */
+async function readsTitles() {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'doc-')), 'JoJo Siwa dances.txt')
+  writeFileSync(file, 'hello')
+  spawnSync('open', ['-a', 'TextEdit', file])
+  const saw = await main
+    .waitForFunction(() => JSON.stringify([window.latest?.window, window.latest?.reason]).includes('JoJo Siwa'), null, { timeout: 25_000 })
+    .then(() => true, () => false)
+  check('reads window titles', saw, JSON.stringify(await main.evaluate(() => [window.latest.window, window.latest.reason, window.latest.notice])))
+  if (!saw) {
+    const helper = path.join(process.argv[2], '../../Resources/app.asar.unpacked/node_modules/get-windows/main')
+    for (const [cmd, ...args] of [['ls', '-l', helper], ['codesign', '-dv', helper], [helper, '--no-accessibility-permission'], [helper, '--no-accessibility-permission', '--open-windows-list']]) {
+      const { status, signal, stdout, stderr, error } = spawnSync(cmd, args, { encoding: 'utf8', timeout: 10_000 })
+      console.log('helper', args.at(-1), JSON.stringify({ status, signal, out: stdout?.slice(0, 700), err: stderr?.slice(0, 500), error: error?.message }))
+    }
   }
+}
+
+/** Closing again, but opened the way a person would. The test tool can hold a closing app open. */
+async function closesAlone() {
+  const port = 9333
+  const { args, env } = safe(`--remote-debugging-port=${port}`)
+  const child = spawn(process.argv[2], args, { env, stdio: 'ignore' })
+  try {
+    let browser
+    for (let i = 0; !browser; i++) {
+      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch((error) => {
+        if (i > 40) throw error
+      })
+      if (!browser) await new Promise((r) => setTimeout(r, 500))
+    }
+    let page
+    for (let i = 0; !page && i < 40; i++) {
+      page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('index.html'))
+      if (!page) await new Promise((r) => setTimeout(r, 250))
+    }
+    await page.fill('#goals', 'Write about the Roman Empire')
+    await page.click('button.primary')
+    await page.waitForSelector('text=End session', { timeout: 60_000 })
+    await page.waitForTimeout(3_000)
+    const sentAt = Date.now()
+    await page.evaluate(() => void setTimeout(() => window.close(), 300))
+    await browser.close()
+    const { ok, detail } = await goesAway(child, sentAt)
+    check('quits when closed during a session', ok, detail)
+  } finally {
+    if ((child.exitCode ?? child.signalCode) === null) child.kill('SIGKILL')
+  }
+}
+
+let app, running, main
+try {
+  ;({ app, running, main } = await open())
+  // Face tracking needs WebGL, which GitHub's Intel Macs don't have, not even done in software.
+  const tracks = await main.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))
   const pageErrors = []
   main.on('pageerror', (error) => pageErrors.push(error.message))
   const { needsScreenAccess, cameraAllowed } = await main.evaluate(() => window.focusdude.getSettings())
@@ -93,7 +145,7 @@ try {
     await main.evaluate(() => setInterval(() => window.focusdude.reportAttention({ attention: 'absent', bookVisible: false }), 200))
   }
   // A pretend camera has no face in it, so the timer pops up, or sooner if another window counts as a distraction.
-  await main.waitForFunction(() => ['yellow', 'red'].includes(window.latest?.phase), null, { timeout: 60_000 })
+  await main.waitForFunction(() => ['yellow', 'red'].includes(window.latest?.phase), null, { timeout: 40_000 })
   const popup = await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('overlay'))
     return { visible: w.isVisible(), ...w.getBounds() }
@@ -102,12 +154,15 @@ try {
   console.log('state', JSON.stringify(await main.evaluate(() => window.latest)))
   await main.screenshot({ path: path.join(import.meta.dirname, 'session.png') })
   check('no page errors', !tracks || !pageErrors.length, pageErrors.length ? `${pageErrors.length}, first: ${pageErrors[0]}` : '')
-  const quit = new Promise((resolve) => running.once('exit', () => resolve(true)))
+  if (isMac) await readsTitles()
+  const sentAt = Date.now()
   await app.evaluate(({ BrowserWindow }) => {
     const w = BrowserWindow.getAllWindows().find((b) => b.webContents.getURL().includes('index'))
     setTimeout(() => w.close(), 50)
   })
-  check('quits when closed during a session', await Promise.race([quit, new Promise((r) => setTimeout(r, 8_000, false))]))
+  const attached = await goesAway(running, sentAt)
+  console.log('closed with the test tool attached:', attached.ok, attached.detail)
+  await closesAlone()
 } catch (error) {
   check('no errors', false, error.message)
   // Says whether the camera dropped out, which leaves the timer with nothing to go on.
