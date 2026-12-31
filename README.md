@@ -84,6 +84,16 @@ gh release create v0.1.2 dist/FocusDude-Setup.exe dist/FocusDude-Setup-0.1.2.exe
 
 Drafts and pre-releases are ignored.
 
+## Make the Mac installer
+
+It can only be built on a Mac, so GitHub does it. Every push to the `mac-installer` branch builds `FocusDude-<version>.dmg`,
+which works on both Intel and Apple chips, then opens and uses it on several Macs. Download it from the run's page, under
+**Artifacts**. On a Mac with Xcode's command line tools, `npm run installer:mac` does the same.
+
+It isn't signed with an Apple account, so macOS blocks it the first time. People have to allow it in System Settings, under
+**Privacy & Security**, with **Open Anyway**. The Mac app doesn't update itself, and a new version has to be given the
+Screen Recording permission again.
+
 ## How it fits together
 
 | File | Job |
