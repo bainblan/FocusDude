@@ -90,20 +90,80 @@ async function readsTitles() {
   }
 }
 
-/** Opens a web page that has nothing to do with the goal, in each browser GitHub's Macs have. */
-async function catchesPages() {
+/** Opens a web page that has nothing to do with the goal. */
+async function catchesPages(browsers) {
   const page = path.join(mkdtempSync(path.join(tmpdir(), 'page-')), 'page.html')
   writeFileSync(page, '<!doctype html><html><head><meta charset="utf-8"><title>Karate chopping compilation - YouTube</title></head><body>hello</body></html>')
-  const extra = ['--args', '--no-first-run', '--no-default-browser-check', `--user-data-dir=${mkdtempSync(path.join(tmpdir(), 'chrome-'))}`]
-  for (const [browser, ...more] of [['Safari'], ['Google Chrome', ...extra]]) {
-    run('open', '-a', browser, page, ...more)
+  for (const browser of browsers) {
+    if (browser === 'Google Chrome') {
+      // Opening it the usual way never finishes on GitHub's Macs.
+      const profile = mkdtempSync(path.join(tmpdir(), 'chrome-'))
+      const flags = [`--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--use-mock-keychain']
+      spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', [...flags, page], { stdio: 'ignore', detached: true }).unref()
+    } else run('open', '-a', browser, page)
     const caught = await main
-      .waitForFunction((b) => window.latest?.reason?.kind === 'screen' && window.latest.window?.app === b && window.latest.window.title.includes('Karate'), browser, { timeout: 30_000 })
+      .waitForFunction((b) => window.latest?.reason?.kind === 'screen' && window.latest.window?.app === b && window.latest.window.title.includes('Karate'), browser, { timeout: 40_000 })
       .then(() => true, () => false)
     check(`catches an unrelated page in ${browser}`, caught, JSON.stringify(await main.evaluate(() => [window.latest.phase, window.latest.window, window.latest.reason])))
+    if (!caught) run('screencapture', '-x', path.join(import.meta.dirname, `missed-${browser}.png`))
     run('pkill', '-x', browser)
     await main.waitForTimeout(1_500)
   }
+}
+
+/** Finds the page of an app that was opened with a remote debugging port. */
+async function connect(port) {
+  let browser
+  for (let i = 0; !browser; i++) {
+    browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch((error) => {
+      if (i > 40) throw error
+    })
+    if (!browser) await new Promise((r) => setTimeout(r, 500))
+  }
+  for (let i = 0; i < 40; i++) {
+    const page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('index.html'))
+    if (page) return { browser, page }
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  throw new Error('The window never opened')
+}
+
+/**
+ * Opens it from Finder's side, so macOS checks FocusDude's own permissions. Started from a script, it borrows the script's.
+ * With --finder-new nothing has been allowed yet. With --finder-allowed, screen recording and the camera have.
+ */
+async function openedFromFinder(allowed) {
+  const port = 9334
+  const { args, env } = safe(`--remote-debugging-port=${port}`)
+  const bundle = path.join(process.argv[2], '../../..')
+  run('open', '-n', '-a', bundle, '--env', `FOCUSDUDE_SERVER=${env.FOCUSDUDE_SERVER}`, '--args', ...args)
+  const { browser, page } = await connect(port)
+  main = page
+  await page.waitForSelector('#goals')
+  const { needsScreenAccess } = await page.evaluate(() => window.focusdude.getSettings())
+  check(allowed ? 'knows it may read titles' : 'knows it needs permission', needsScreenAccess === !allowed, `needed: ${needsScreenAccess}`)
+  const button = page.getByText('Open System Settings')
+  check(allowed ? "doesn't ask again" : 'asks for it on the main screen', (await button.count()) === Number(!allowed))
+  await page.screenshot({ path: path.join(import.meta.dirname, `finder-${allowed ? 'allowed' : 'new'}.png`) })
+  if (allowed) {
+    await page.evaluate(() => window.focusdude.onState((s) => (window.latest = s)))
+    await page.fill('#goals', 'Write about the Roman Empire')
+    await page.click('button.primary')
+    await page.waitForSelector('text=End session', { timeout: 60_000 })
+    await readsTitles()
+    await catchesPages(['Safari'])
+  } else if (await button.count()) {
+    await button.click()
+    await page.waitForTimeout(6_000)
+    check('opens System Settings', spawnSync('pgrep', ['-x', 'System Settings']).status === 0)
+    run('screencapture', '-x', path.join(import.meta.dirname, 'permission.png'))
+  }
+  await page.evaluate(() => void setTimeout(() => window.close(), 300))
+  await browser.close()
+  const isOpen = () => spawnSync('pgrep', ['-f', `remote-debugging-port=${port}`]).status === 0
+  for (let i = 0; isOpen() && i < 20; i++) await new Promise((r) => setTimeout(r, 500))
+  check('closes', !isOpen())
+  spawnSync('pkill', ['-9', '-f', `remote-debugging-port=${port}`])
 }
 
 /** Closing again, but opened the way a person would. The test tool can hold a closing app open. */
@@ -112,25 +172,16 @@ async function closesAlone() {
   const { args, env } = safe(`--remote-debugging-port=${port}`)
   const child = spawn(process.argv[2], args, { env, stdio: 'ignore' })
   try {
-    let browser
-    for (let i = 0; !browser; i++) {
-      browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`).catch((error) => {
-        if (i > 40) throw error
-      })
-      if (!browser) await new Promise((r) => setTimeout(r, 500))
-    }
-    let page
-    for (let i = 0; !page && i < 40; i++) {
-      page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().includes('index.html'))
-      if (!page) await new Promise((r) => setTimeout(r, 250))
-    }
+    const { browser, page } = await connect(port)
     await page.fill('#goals', 'Write about the Roman Empire')
     await page.click('button.primary')
     await page.waitForSelector('text=End session', { timeout: 60_000 })
     await page.waitForTimeout(3_000)
     const sentAt = Date.now()
-    await page.evaluate(() => void setTimeout(() => window.close(), 300))
+    // On Windows a page closing itself doesn't always count, so press the real close button.
+    if (process.platform !== 'win32') await page.evaluate(() => void setTimeout(() => window.close(), 300))
     await browser.close()
+    if (process.platform === 'win32') spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${child.pid}).CloseMainWindow()`])
     const { ok, detail } = await goesAway(child, sentAt)
     check('quits when closed during a session', ok, detail)
   } finally {
@@ -140,6 +191,10 @@ async function closesAlone() {
 
 let app, running, main
 try {
+  if (process.argv[3]?.startsWith('--finder-')) {
+    await openedFromFinder(process.argv[3] === '--finder-allowed')
+    process.exit(failed ? 1 : 0)
+  }
   ;({ app, running, main } = await open())
   // Face tracking needs WebGL, which GitHub's Intel Macs don't have, not even done in software.
   const tracks = await main.evaluate(() => Boolean(document.createElement('canvas').getContext('webgl2')))
@@ -179,7 +234,7 @@ try {
   check('no page errors', !tracks || !pageErrors.length, pageErrors.length ? `${pageErrors.length}, first: ${pageErrors[0]}` : '')
   if (isMac) {
     await readsTitles()
-    await catchesPages()
+    await catchesPages(['Safari', 'Google Chrome'])
   }
   const sentAt = Date.now()
   await app.evaluate(({ BrowserWindow }) => {

@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix: { os: [macos-14, macos-15, macos-26, macos-15-intel] }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -64,16 +64,23 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 8
         run: node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude
-      - name: See where the old window reader gets stuck
+      - name: Open it from Finder's side, with nothing allowed
         if: ${{ !cancelled() }}
-        continue-on-error: true
-        timeout-minutes: 2
+        timeout-minutes: 3
+        run: node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude --finder-new
+      - name: Allow screen recording for FocusDude itself
+        if: ${{ !cancelled() }}
         run: |
-          npm install --no-save --no-package-lock --ignore-scripts --prefix /tmp/old get-windows@10.0.0
-          /tmp/old/node_modules/get-windows/main --no-accessibility-permission > /tmp/old/out.txt 2>&1 & pid=$!
-          sleep 4
-          if kill -0 $pid; then echo STUCK; sample $pid 1 2>/dev/null | sed -n '/Call graph/,/Total number/p' | head -45; kill -9 $pid; else echo FINISHED; fi
-          head -c 600 /tmp/old/out.txt
+          # The permission is tied to the app's signature.
+          codesign -d -r- /Applications/FocusDude.app 2>&1 | sed -n 's/^#* *designated => //p' | tee /tmp/requirement
+          csreq -r /tmp/requirement -b /tmp/requirement.bin
+          sig=$(xxd -p /tmp/requirement.bin | tr -d '\n')
+          sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, csreq, indirect_object_identifier, flags) VALUES ('kTCCServiceScreenCapture', 'com.bainblan.focusdude', 0, 2, 4, 1, X'$sig', 'UNUSED', 0)"
+          sudo killall tccd || true
+      - name: Open it from Finder's side, with everything allowed
+        if: ${{ !cancelled() }}
+        timeout-minutes: 5
+        run: node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude --finder-allowed
       - name: Show what macOS said about the camera
         if: failure()
         run: log show --last 10m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "Camera"' | tail -60
