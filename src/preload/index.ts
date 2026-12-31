@@ -20,6 +20,7 @@ const api: Api = {
   createInvite: (myName) => ipcRenderer.invoke('invite:create', myName),
   copyInvite: (id) => ipcRenderer.invoke('invite:copy', id),
   cancelInvite: (id) => ipcRenderer.invoke('invite:cancel', id),
+  askForCamera: () => ipcRenderer.invoke('camera:ask'),
   openScreenAccess: () => ipcRenderer.invoke('screen-access:open'),
   start: (goals) => ipcRenderer.invoke('session:start', goals),
   stop: () => ipcRenderer.invoke('session:stop'),

@@ -42,6 +42,8 @@ export interface InviteView {
 
 export interface SettingsView extends Settings {
   invites: InviteView[]
+  /** False on a Mac until the user has let the app use the camera. */
+  cameraAllowed: boolean
   /** macOS won't let the app read window titles until the user allows it. */
   needsScreenAccess: boolean
 }
@@ -85,6 +87,8 @@ export interface Api {
   createInvite(myName: string): Promise<SettingsView>
   copyInvite(id: string): Promise<void>
   cancelInvite(id: string): Promise<SettingsView>
+  /** Asks for the camera if macOS hasn't asked yet, and says whether the app may use it. */
+  askForCamera(): Promise<boolean>
   /** Opens the macOS page where the user can let the app read window titles. */
   openScreenAccess(): Promise<void>
   start(goals: string): Promise<void>

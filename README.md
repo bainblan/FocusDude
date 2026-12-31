@@ -8,7 +8,8 @@ it turns green, then goes away.
 
 The main window opens maximized, with your camera in the middle. White lines trace your face, red dots and lines mark its
 features and where your eyes point, and boxes mark any phone or book it spots. The camera
-comes on as a preview when you open the app, but nothing is analysed until you start a session. Breaks turn it off.
+comes on as a preview when you open the app, but nothing is analysed until you start a session. Breaks turn it off. On a
+Mac, it stays off until you start your first session, which is when macOS asks if FocusDude can use it.
 
 ## Run it
 

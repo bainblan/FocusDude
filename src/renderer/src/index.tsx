@@ -22,6 +22,11 @@ const ATTENTION = {
 }
 const VERDICT = { on_task: 'On task', neutral: 'Fine by me', off_task: 'Off task', checking: 'Checking' }
 
+async function askThenOpen(video: HTMLVideoElement): Promise<MediaStream> {
+  if (!(await api.askForCamera())) throw new DOMException('', 'NotAllowedError')
+  return openCamera(video)
+}
+
 function duration(ms: number): string {
   const min = Math.floor(ms / 60_000)
   if (min < 1) return `${Math.floor(ms / 1000)} sec`
@@ -76,7 +81,7 @@ function App() {
   /** Turns the camera on, or hands back the one that's already on. */
   const startCamera = useCallback((): Promise<MediaStream> => {
     if (camera.current) return camera.current
-    const opening = openCamera(video.current!)
+    const opening = askThenOpen(video.current!)
     camera.current = opening
     opening.then(
       (stream) => {
@@ -99,10 +104,11 @@ function App() {
 
   const preview = useCallback(() => void startCamera().catch((e) => setError(explainCamera(e))), [startCamera])
 
-  const ready = settings !== null
+  // On a new Mac the preview waits, so the camera question only comes up once they press "Watch me work".
+  const cameraAllowed = settings?.cameraAllowed ?? false
   useEffect(() => {
-    if (ready) preview()
-  }, [ready, preview])
+    if (cameraAllowed) preview()
+  }, [cameraAllowed, preview])
 
   if (!settings) return null
 
@@ -186,6 +192,14 @@ function App() {
     y: Math.max(-1, Math.min(1, -look.gaze.pitch / 25))
   }
 
+  const cameraOffReason = state?.paused
+    ? 'The camera is off while you take a break.'
+    : error
+      ? 'The camera is off.'
+      : cameraAllowed || starting
+        ? 'Turning the camera on'
+        : 'The camera comes on when you press "Watch me work".'
+
   const dude = (
     <Dude
       mood={state ? moodOf(state) : 'idle'}
@@ -210,7 +224,7 @@ function App() {
           {!cameraOn && (
             <div className="camera-off">
               {dude}
-              <p>{state?.paused ? 'The camera is off while you take a break.' : error ? 'The camera is off.' : 'Turning the camera on'}</p>
+              <p>{cameraOffReason}</p>
             </div>
           )}
           {cameraOn && !running && (

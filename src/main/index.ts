@@ -1,11 +1,12 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, clipboard, ipcMain, net, protocol, screen, session as electronSession, shell, systemPreferences } from 'electron'
+import { app, BrowserWindow, clipboard, ipcMain, net, protocol, screen, session as electronSession, shell } from 'electron'
 import type { AttentionReport, Level, Preferences, SessionState, SettingsView } from '../shared/types'
+import { askForCamera } from './cameraAccess'
 import { Friends } from './friends'
 import { Judge } from './judge'
-import { IDLE, Session } from './session'
 import { openScreenAccess } from './screenAccess'
+import { IDLE, Session } from './session'
 import { Store } from './store'
 import { keepUpdated } from './updates'
 
@@ -162,6 +163,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('clip:read', (_e, file: string) => store.readClip(file))
 
+  ipcMain.handle('camera:ask', askForCamera)
   ipcMain.handle('screen-access:open', openScreenAccess)
   ipcMain.handle('session:start', (_e, goals: string) => {
     session?.stop()
@@ -189,16 +191,13 @@ if (!app.requestSingleInstanceLock()) {
     main?.focus()
   })
   app.on('window-all-closed', () => app.quit())
-  void app.whenReady().then(async () => {
+  void app.whenReady().then(() => {
     store = new Store()
     friends = new Friends(store, () => main?.webContents.send('settings', store.view()))
     serveRenderer()
     blockOutsideRequests()
     registerIpc()
     electronSession.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'media'))
-    if (process.platform === 'darwin') {
-      await systemPreferences.askForMediaAccess('camera')
-    }
     createWindows()
     collectLines()
     keepUpdated()

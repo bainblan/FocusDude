@@ -45,7 +45,26 @@ jobs:
           codesign --verify --deep --strict --verbose=2 /Applications/FocusDude.app
           lipo -archs /Applications/FocusDude.app/Contents/MacOS/FocusDude
       - run: npm install --no-save --no-package-lock --ignore-scripts --prefix /tmp/try playwright-core
-      - run: cp scripts/try-packaged.mjs /tmp/try/ && node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude
+      - run: cp scripts/try-packaged.mjs /tmp/try/
+      - name: Open it like someone new
+        timeout-minutes: 3
+        run: node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude --first-open
+      - name: Allow the camera, since nobody is here to answer the question
+        run: |
+          db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          # macOS may count the program that launched the app as the one asking.
+          for who in "com.bainblan.focusdude 0" "/bin/bash 1" "$(which node) 1" "/usr/local/opt/runner/provisioner/provisioner 1" "/opt/hca/hosted-compute-agent 1"; do
+            set -- $who
+            sqlite3 "$db" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, indirect_object_identifier, flags) VALUES ('kTCCServiceCamera', '$1', $2, 2, 3, 1, 'UNUSED', 0)"
+          done
+          sqlite3 "$db" "SELECT client, auth_value FROM access WHERE service = 'kTCCServiceCamera'"
+          killall tccd || true
+      - name: Work through a session
+        timeout-minutes: 5
+        run: node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude
+      - name: Show what macOS said about the camera
+        if: failure()
+        run: log show --last 10m --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "Camera"' | tail -60
       - uses: actions/upload-artifact@v6
         if: always()
         with:

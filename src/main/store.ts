@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { app } from 'electron'
+import { cameraAllowed } from './cameraAccess'
 import { needsScreenAccess } from './screenAccess'
 import type { InviteView, Level, Preferences, Settings, SettingsView, Warning } from '../shared/types'
 
@@ -59,6 +60,7 @@ export class Store {
     const { installId: _, invites = [], ...settings } = this.data
     return {
       ...settings,
+      cameraAllowed: cameraAllowed(),
       needsScreenAccess: needsScreenAccess(),
       invites: invites.map(({ id, url, expiresAt }) => ({ id, url, expiresAt }))
     }
