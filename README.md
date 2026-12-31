@@ -73,13 +73,15 @@ run it: **More info**, then **Run anyway**.
 
 Installed copies look for a newer version on this repo's Releases page when they open and every 4 hours. They download it
 in the background and install it when the app closes. To release one, raise the version, build, and attach these
-four files. The website's download button uses the copy without a version in its name:
+five files. The website's download buttons use the two without a version in their names, so leaving out the Mac one breaks
+its button. It comes from [the Mac build](#make-the-mac-installer):
 
 ```bash
 npm version patch
 npm run installer
 cp dist/FocusDude-Setup-0.1.2.exe dist/FocusDude-Setup.exe
-gh release create v0.1.2 dist/FocusDude-Setup.exe dist/FocusDude-Setup-0.1.2.exe dist/FocusDude-Setup-0.1.2.exe.blockmap dist/latest.yml
+cp dist/FocusDude-0.1.2.dmg dist/FocusDude.dmg
+gh release create v0.1.2 dist/FocusDude.dmg dist/FocusDude-Setup.exe dist/FocusDude-Setup-0.1.2.exe dist/FocusDude-Setup-0.1.2.exe.blockmap dist/latest.yml
 ```
 
 Drafts and pre-releases are ignored.

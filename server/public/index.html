@@ -22,8 +22,11 @@
             Tell FocusDude what you’re working on. Wander off and a face pops up in the corner of your screen, starts a
             timer, and plays recordings of your friends telling you to stop.
           </p>
-          <p class="get"><a class="button" href="https://github.com/bainblan/FocusDude/releases/latest/download/FocusDude-Setup.exe">Download for Windows</a></p>
-          <p class="fine">Needs a webcam. Mac version coming soon. <a href="#privacy">What it sees and sends</a></p>
+          <p class="get">
+            <a id="windows" class="button" href="https://github.com/bainblan/FocusDude/releases/latest/download/FocusDude-Setup.exe">Download for Windows</a>
+            <a id="mac" class="button other" href="https://github.com/bainblan/FocusDude/releases/latest/download/FocusDude.dmg">Download for Mac</a>
+          </p>
+          <p class="fine">Needs a webcam. Tested on macOS 15 and 26. <a href="#install">How to install it</a>. <a href="#privacy">What it sees and sends</a></p>
         </div>
         <div class="demo">
           <svg id="dude" viewBox="0 0 200 200" role="img" aria-label="The FocusDude face"></svg>
@@ -59,16 +62,31 @@
 
       <section id="install">
         <div class="wrap">
-          <h2>Windows will warn you about it</h2>
+          <h2>Your computer will warn you about it</h2>
           <p>
-            FocusDude is new and doesn’t have a paid signing certificate yet, so Windows doesn’t recognize it. When you
-            open the installer:
+            FocusDude is new and doesn’t have a paid signing certificate yet, so Windows and macOS don’t recognize it. Only
+            get past the warning with a copy you got from this page. You can also
+            <a href="https://github.com/bainblan/FocusDude">read all of its code</a> first.
           </p>
+          <h3>On Windows</h3>
           <ol>
             <li>A box says “Windows protected your PC”. Click <strong>More info</strong>.</li>
             <li>Click <strong>Run anyway</strong>. FocusDude installs and opens by itself.</li>
           </ol>
-          <p>Only do that with a copy you got from this page. You can also <a href="https://github.com/bainblan/FocusDude">read all of its code</a> first.</p>
+          <h3>On a Mac</h3>
+          <ol>
+            <li>Open the download and drag FocusDude into Applications.</li>
+            <li>Open FocusDude. When macOS blocks it, click <strong>Done</strong>.</li>
+            <li>
+              In System Settings, go to <strong>Privacy &amp; Security</strong>, scroll down and click
+              <strong>Open Anyway</strong>.
+            </li>
+            <li>
+              In FocusDude, click <strong>Open System Settings</strong> and turn FocusDude on, so it can read your window
+              titles. macOS calls this screen recording. Then quit FocusDude and open it again.
+            </li>
+          </ol>
+          <p>The Mac version doesn’t update itself yet, so come back here for new ones.</p>
         </div>
       </section>
 

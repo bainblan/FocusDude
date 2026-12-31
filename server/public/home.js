@@ -66,4 +66,12 @@ document.addEventListener('visibilitychange', () => {
   }, ANGRY_MS)
 })
 
+// iPads say they're Macs too, but have a touchscreen.
+if (navigator.platform.startsWith('Mac') && !navigator.maxTouchPoints) {
+  const [windows, mac] = ['#windows', '#mac'].map((id) => document.querySelector(id))
+  windows.classList.add('other')
+  mac.classList.remove('other')
+  windows.before(mac)
+}
+
 show('idle', invitation)
