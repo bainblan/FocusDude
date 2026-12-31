@@ -50,6 +50,7 @@ jobs:
         timeout-minutes: 3
         run: node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude --first-open
       - name: Allow the camera, since nobody is here to answer the question
+        if: ${{ !cancelled() }}
         run: |
           db="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
           # macOS may count the program that launched the app as the one asking.
@@ -60,6 +61,7 @@ jobs:
           sqlite3 "$db" "SELECT client, auth_value FROM access WHERE service = 'kTCCServiceCamera'"
           killall tccd || true
       - name: Work through a session
+        if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: node /tmp/try/try-packaged.mjs /Applications/FocusDude.app/Contents/MacOS/FocusDude
       - name: Show what macOS said about the camera

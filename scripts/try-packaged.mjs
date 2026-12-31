@@ -9,7 +9,8 @@ const profile = mkdtempSync(path.join(tmpdir(), 'focusdude-'))
 writeFileSync(path.join(profile, 'settings.json'), '{"volume":0}')
 const app = await _electron.launch({
   executablePath: process.argv[2],
-  args: [`--user-data-dir=${profile}`, '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+  // Not --use-fake-ui-for-media-stream: with it, the app believes macOS has already allowed the camera.
+  args: [`--user-data-dir=${profile}`, '--use-fake-device-for-media-stream'],
   // Goes nowhere, so a test never spends the AI budget.
   env: { ...process.env, FOCUSDUDE_SERVER: 'http://127.0.0.1:9' }
 })
