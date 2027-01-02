@@ -46,6 +46,8 @@ export interface SettingsView extends Settings {
   cameraAllowed: boolean
   /** macOS won't let the app read window titles until the user allows it. */
   needsScreenAccess: boolean
+  /** A newer version to download by hand. Only on a Mac, since Windows updates itself. */
+  newVersion: string | null
 }
 
 export interface GoalPlan {

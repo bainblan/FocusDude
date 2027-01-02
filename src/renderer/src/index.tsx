@@ -303,6 +303,16 @@ function Setup(props: {
         </p>
       )}
       {waiting && <p className="card">{waiting}</p>}
+      {settings.newVersion && (
+        <div className="card">
+          <h2>FocusDude {settings.newVersion} is out</h2>
+          <p>
+            It can't update itself on a Mac yet. Download it, quit this one, and replace it in Applications. macOS will ask
+            you to allow it again.
+          </p>
+          <a className="button" href="https://focusdude.ssrl-dashboard.workers.dev/" target="_blank" rel="noreferrer">Get it from the website</a>
+        </div>
+      )}
       {settings.needsScreenAccess && (
         <div className="card">
           <h2>Let FocusDude see your window titles</h2>

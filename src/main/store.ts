@@ -5,6 +5,7 @@ import path from 'node:path'
 import { app } from 'electron'
 import { cameraAllowed } from './cameraAccess'
 import { needsScreenAccess } from './screenAccess'
+import { newVersion } from './updates'
 import type { InviteView, Level, Preferences, Settings, SettingsView, Warning } from '../shared/types'
 
 const LEVELS: Level[] = [1, 2, 3]
@@ -62,6 +63,7 @@ export class Store {
       ...settings,
       cameraAllowed: cameraAllowed(),
       needsScreenAccess: needsScreenAccess(),
+      newVersion: newVersion(),
       invites: invites.map(({ id, url, expiresAt }) => ({ id, url, expiresAt }))
     }
   }

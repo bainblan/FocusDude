@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DistractionEngine, type EngineInput, type EngineOutput } from './engine'
 import { classify, gazeFrom } from './gaze'
 import type { Verdict } from './types'
+import { isNewer } from './version'
 import { couldDistract, guessVerdict, settleVerdict, showing, subjectOf, windowKey } from './windows'
 
 const working: EngineInput = {
@@ -273,5 +274,19 @@ describe('windows beside the active one', () => {
     expect(couldDistract({ app: 'Google Chrome', title: 'Picture in picture' })).toBe(true)
     expect(couldDistract({ app: 'Discord', title: 'Friends' })).toBe(true)
     expect(couldDistract({ app: 'Microsoft Word', title: 'Essay' })).toBe(false)
+  })
+})
+
+describe('isNewer', () => {
+  it('compares versions by their numbers', () => {
+    expect(isNewer('0.1.4', '0.1.3')).toBe(true)
+    expect(isNewer('0.1.10', '0.1.9')).toBe(true)
+    expect(isNewer('1.0.0', '0.9.9')).toBe(true)
+    expect(isNewer('0.1.3', '0.1.3')).toBe(false)
+    expect(isNewer('0.1.9', '0.2.0')).toBe(false)
+  })
+  it('ignores anything that is not a version', () => {
+    expect(isNewer('undefined', '0.1.3')).toBe(false)
+    expect(isNewer('1.0.0-beta', '0.1.3')).toBe(false)
   })
 })

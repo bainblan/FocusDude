@@ -1,7 +1,7 @@
 {
   "name": "focusdude",
   "productName": "FocusDude",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "A webcam-powered study buddy that heckles you when you stop working.",
   "main": "./out/main/index.js",
   "type": "module",

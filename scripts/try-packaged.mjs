@@ -1,6 +1,7 @@
 // Opens a packaged copy of the app with a pretend camera and starts a session. Needs playwright-core installed beside it.
 // With --first-open it stops before the session, to check the window opens before macOS has been asked for the camera.
 import { spawn, spawnSync } from 'node:child_process'
+import { createServer } from 'node:http'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -136,7 +137,10 @@ async function openedFromFinder(allowed) {
   const port = 9334
   const { args, env } = safe(`--remote-debugging-port=${port}`)
   const bundle = path.join(process.argv[2], '../../..')
-  run('open', '-n', '-a', bundle, '--env', `FOCUSDUDE_SERVER=${env.FOCUSDUDE_SERVER}`, '--args', ...args)
+  // Stands in for GitHub, with a newer version out for someone new, and an older one once everything is allowed.
+  const releases = createServer((_, res) => res.end(JSON.stringify({ tag_name: allowed ? 'v0.0.1' : 'v99.0.0' })))
+  await new Promise((resolve) => releases.listen(9335, '127.0.0.1', resolve))
+  run('open', '-n', '-a', bundle, '--env', `FOCUSDUDE_SERVER=${env.FOCUSDUDE_SERVER}`, '--env', 'FOCUSDUDE_LATEST=http://127.0.0.1:9335', '--args', ...args)
   const { browser, page } = await connect(port)
   main = page
   await page.waitForSelector('#goals')
@@ -144,6 +148,8 @@ async function openedFromFinder(allowed) {
   check(allowed ? 'knows it may read titles' : 'knows it needs permission', needsScreenAccess === !allowed, `needed: ${needsScreenAccess}`)
   const button = page.getByText('Open System Settings')
   check(allowed ? "doesn't ask again" : 'asks for it on the main screen', (await button.count()) === Number(!allowed))
+  const notice = await page.waitForSelector('text=FocusDude 99.0.0 is out', { timeout: allowed ? 3_000 : 15_000 }).then(() => true, () => false)
+  check(allowed ? "doesn't mention an older version" : 'says a new version is out', notice === !allowed)
   await page.fill('#goals', 'Write about the Roman Empire')
   check(allowed ? 'can start' : "can't start without it", (await page.locator('button.primary').isEnabled()) === allowed)
   await page.screenshot({ path: path.join(import.meta.dirname, `finder-${allowed ? 'allowed' : 'new'}.png`) })

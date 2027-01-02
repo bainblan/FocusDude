@@ -207,6 +207,6 @@ if (!app.requestSingleInstanceLock()) {
     electronSession.defaultSession.setPermissionRequestHandler((_wc, permission, done) => done(permission === 'media'))
     createWindows()
     collectLines()
-    keepUpdated()
+    keepUpdated(() => send(main, 'settings', store.view()))
   })
 }
