@@ -144,10 +144,11 @@ async function openedFromFinder(allowed) {
   check(allowed ? 'knows it may read titles' : 'knows it needs permission', needsScreenAccess === !allowed, `needed: ${needsScreenAccess}`)
   const button = page.getByText('Open System Settings')
   check(allowed ? "doesn't ask again" : 'asks for it on the main screen', (await button.count()) === Number(!allowed))
+  await page.fill('#goals', 'Write about the Roman Empire')
+  check(allowed ? 'can start' : "can't start without it", (await page.locator('button.primary').isEnabled()) === allowed)
   await page.screenshot({ path: path.join(import.meta.dirname, `finder-${allowed ? 'allowed' : 'new'}.png`) })
   if (allowed) {
     await page.evaluate(() => window.focusdude.onState((s) => (window.latest = s)))
-    await page.fill('#goals', 'Write about the Roman Empire')
     await page.click('button.primary')
     await page.waitForSelector('text=End session', { timeout: 60_000 })
     await readsTitles()

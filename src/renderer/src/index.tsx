@@ -76,6 +76,13 @@ function App() {
     return () => offs.forEach((off) => off())
   }, [])
 
+  // Someone may have just been in System Settings, allowing something.
+  useEffect(() => {
+    const refresh = (): void => void api.getSettings().then(setSettings)
+    addEventListener('focus', refresh)
+    return () => removeEventListener('focus', refresh)
+  }, [])
+
   const save = useCallback(async (patch: Partial<Preferences>) => setSettings(await api.saveSettings(patch)), [])
 
   /** Turns the camera on, or hands back the one that's already on. */
@@ -144,6 +151,9 @@ function App() {
     setSummary(null)
     setStarting(true)
     try {
+      const now = await api.getSettings()
+      setSettings(now)
+      if (now.needsScreenAccess) return
       await startWatching()
       await api.start(goals)
       setSettings(await api.getSettings())
@@ -297,9 +307,11 @@ function Setup(props: {
         <div className="card">
           <h2>Let FocusDude see your window titles</h2>
           <p>
-            Without this, it only has the webcam to go by. Turn on FocusDude under Screen Recording, then quit it and open
-            it again. It reads the titles, and never takes pictures of your screen.
+            You can't start until it can, because it wouldn't notice you opening something unrelated. Turn on FocusDude
+            under Screen Recording, then quit it and open it again. It reads the titles, and never takes pictures of your
+            screen.
           </p>
+          <p>Already on? That can be left over from an older version. Remove FocusDude with the – button, then add it back with +.</p>
           <button type="button" onClick={() => void api.openScreenAccess()}>Open System Settings</button>
         </div>
       )}
@@ -321,7 +333,7 @@ function Setup(props: {
         I'm taking notes on paper, so looking down is fine
       </label>
       {props.error && <p className="card" role="alert">{props.error}</p>}
-      <button className="primary" disabled={!goals.trim() || props.starting}>
+      <button className="primary" disabled={!goals.trim() || props.starting || settings.needsScreenAccess}>
         {props.starting ? 'Waking up' : 'Watch me work'}
       </button>
       <p className="fine">

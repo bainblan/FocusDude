@@ -94,7 +94,7 @@ which works on both Intel and Apple chips, then opens and uses it on several Mac
 
 It isn't signed with an Apple account, so macOS blocks it the first time. People have to allow it in System Settings, under
 **Privacy & Security**, with **Open Anyway**. The Mac app doesn't update itself, and a new version has to be given the
-Screen Recording permission again.
+Screen Recording permission again. It won't start a session without it.
 
 ## How it fits together
 
