@@ -69,12 +69,9 @@ function createWindows(): void {
     title: 'FocusDude', backgroundColor: '#c9d3f5', autoHideMenuBar: true, webPreferences
   })
   main.maximize()
-  main.on('close', () => {
-    // A session that outlives its window fails trying to update it, and the app never finishes quitting.
+  main.on('closed', () => {
     session?.stop()
     session = null
-  })
-  main.on('closed', () => {
     main = null
     app.quit()
   })
@@ -108,10 +105,18 @@ function createWindows(): void {
   }
 }
 
+/** While the app closes, its windows go one at a time. Using one that's gone is an error, which would keep the app open. */
+const isOpen = (win: BrowserWindow | null): win is BrowserWindow =>
+  Boolean(win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed())
+
+function send(win: BrowserWindow | null, channel: string, ...args: unknown[]): void {
+  if (isOpen(win)) win.webContents.send(channel, ...args)
+}
+
 function publish(state: SessionState): void {
-  main?.webContents.send('state', state)
-  if (!overlay) return
-  overlay.webContents.send('state', state)
+  send(main, 'state', state)
+  send(overlay, 'state', state)
+  if (!isOpen(overlay)) return
   const wanted = state.running && !state.paused && state.phase !== 'focused'
   if (wanted && !overlay.isVisible()) {
     const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
@@ -171,8 +176,8 @@ function registerIpc(): void {
     collectLines()
     session = new Session(goals, store.settings, new Judge(store.installId), {
       onState: publish,
-      onWarn: (level) => main?.webContents.send('warn', level),
-      onWantPhoto: () => main?.webContents.send('want-photo')
+      onWarn: (level) => send(main, 'warn', level),
+      onWantPhoto: () => send(main, 'want-photo')
     })
   })
   ipcMain.handle('session:stop', stopSession)
@@ -180,7 +185,9 @@ function registerIpc(): void {
   ipcMain.handle('session:allow', () => session?.allowCurrentWindow())
   ipcMain.on('attention', (_e, report: AttentionReport) => session?.setAttention(report))
   ipcMain.on('photo', (_e, jpeg: string) => void session?.judgePhoto(jpeg))
-  ipcMain.on('overlay:interactive', (_e, on: boolean) => overlay?.setIgnoreMouseEvents(!on, { forward: true }))
+  ipcMain.on('overlay:interactive', (_e, on: boolean) => {
+    if (isOpen(overlay)) overlay.setIgnoreMouseEvents(!on, { forward: true })
+  })
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -193,7 +200,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit())
   void app.whenReady().then(() => {
     store = new Store()
-    friends = new Friends(store, () => main?.webContents.send('settings', store.view()))
+    friends = new Friends(store, () => send(main, 'settings', store.view()))
     serveRenderer()
     blockOutsideRequests()
     registerIpc()

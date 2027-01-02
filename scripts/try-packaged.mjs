@@ -168,7 +168,7 @@ async function openedFromFinder(allowed) {
 }
 
 /** Closing again, but opened the way a person would. The test tool can hold a closing app open. */
-async function closesAlone() {
+async function closesAlone(how = 'closed') {
   const port = 9333
   const { args, env } = safe(`--remote-debugging-port=${port}`)
   const child = spawn(process.argv[2], args, { env, stdio: 'ignore' })
@@ -180,11 +180,12 @@ async function closesAlone() {
     await page.waitForTimeout(3_000)
     const sentAt = Date.now()
     // On Windows a page closing itself doesn't always count, so press the real close button.
-    if (process.platform !== 'win32') await page.evaluate(() => void setTimeout(() => window.close(), 300))
+    if (how === 'quit') child.kill('SIGTERM')
+    else if (process.platform !== 'win32') await page.evaluate(() => void setTimeout(() => window.close(), 300))
     await browser.close()
     if (process.platform === 'win32') spawnSync('powershell', ['-NoProfile', '-Command', `(Get-Process -Id ${child.pid}).CloseMainWindow()`])
     const { ok, detail } = await goesAway(child, sentAt)
-    check('quits when closed during a session', ok, detail)
+    check(`quits when ${how} during a session`, ok, detail)
   } finally {
     if ((child.exitCode ?? child.signalCode) === null) child.kill('SIGKILL')
   }
@@ -244,7 +245,8 @@ try {
   })
   const attached = await goesAway(running, sentAt)
   console.log('closed with the test tool attached:', attached.ok, attached.detail)
-  await closesAlone()
+  // Whether it gets stuck depends on timing, so try more than once.
+  for (const how of isMac ? ['closed', 'quit', 'closed', 'quit', 'closed', 'quit'] : ['closed']) await closesAlone(how)
 } catch (error) {
   check('no errors', false, error.message)
   // Says whether the camera dropped out, which leaves the timer with nothing to go on.
