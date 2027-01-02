@@ -1,0 +1,49 @@
+# Builds the Windows installer, then installs it and works through a session.
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [windows-installer]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run installer
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows-installer
+          path: |
+            dist/FocusDude-Setup-*.exe
+            dist/FocusDude-Setup-*.exe.blockmap
+            dist/latest.yml
+          compression-level: 0
+          if-no-files-found: error
+      - name: Install it
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/FocusDude-Setup-*.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter FocusDude.exe | Select-Object -First 1
+          if (-not $exe) { throw 'It did not install' }
+          "version $($exe.VersionInfo.ProductVersion) at $($exe.FullName)"
+          "EXE=$($exe.FullName)" | Out-File $env:GITHUB_ENV -Append
+      - run: npm install --no-save --no-package-lock --ignore-scripts --prefix "$RUNNER_TEMP/try" playwright-core
+      - run: cp scripts/try-packaged.mjs "$RUNNER_TEMP/try/"
+      - name: Work through a session
+        timeout-minutes: 8
+        run: node "$RUNNER_TEMP/try/try-packaged.mjs" "$EXE"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screens-windows
+          path: ${{ runner.temp }}/try/*.png
